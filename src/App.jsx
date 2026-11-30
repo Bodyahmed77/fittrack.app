@@ -2717,11 +2717,12 @@ function useAppData(uid) {
   }, [uid]);
 
   const setVerifiedEntitlements = useCallback((entitlements) => {
+    const effective = entitlements?.effectiveEntitlements || entitlements || {};
     verifiedEntitlementsRef.current = {
-      nutritionPro: !!entitlements?.nutritionPro,
-      trainingPro: !!entitlements?.trainingPro,
-      aiCoachPro: !!entitlements?.aiCoachPro,
-      proExpiresAt: entitlements?.proExpiresAt || null,
+      nutritionPro: effective.nutritionPro === true,
+      trainingPro: effective.trainingPro === true,
+      aiCoachPro: effective.aiCoachPro === true,
+      proExpiresAt: effective.proExpiresAt || null,
     };
     setDataRaw((current) => ({
       ...current,

@@ -246,6 +246,7 @@ jobs:
           assert 'android.software.leanback' in text
           assert 'C6:2C:4D:0C:0A:E9:64:62:08:87:E4:64:83:5D:E5:19:68:42:13:1B' in text
           assert 'Smoke-test deployed Edge Function authentication boundaries' in text
-          assert 'admin-api admin-entitlements verify-purchase ai-coach delete-account' in text
+          assert 'admin-api admin-entitlements verify-purchase ai-coach delete-account admin-billing-feed' in text
+          assert 'billing-health unauthenticated request correctly rejected' in text
           print('Android release workflow sanity passed')
           PY

@@ -55,7 +55,7 @@ assert(adminDashboard.includes("Billing"), "admin dashboard billing view missing
 assert(adminDashboard.includes("Audit"), "admin dashboard audit view missing");
 assert(adminDashboard.includes("googlePlayEntitlements"), "admin dashboard must use server-enriched Google Play purchase state");
 assert(adminDashboard.includes("purchaseItemForKey"), "admin dashboard purchase history/status detail missing");
-assert(adminDashboard.includes("future expiry date before granting access"), "admin support grants must require explicit future expiry");
+assert(adminDashboard.includes("future expiry date before granting access"), "admin support grants must require explicit future expiry");\nassert(adminDashboard.includes("Date.parse(expiry)"), "admin support expiry must accept validated timestamps");
 assert(adminExpiryPatch.includes("const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();"), "admin support expiry patch must assert strict expiry semantics");
 assert(adminExpiryPatch.includes("purchaseItemForKey"), "admin expiry gate must validate canonical purchase details");
 assert(adminClient.includes("/functions/v1/admin-api"), "admin API client endpoint missing");
@@ -65,7 +65,7 @@ assert(adminClient.includes("body: message"), "admin notification payload must m
 
 assert(app.includes("FIFTYFIT_ADMIN_DASHBOARD_V1"), "lazy admin dashboard integration missing");
 assert(app.includes("FIFTYFIT_ACCOUNT_RECOVERY_V1"), "account recovery hardening is missing from transformed App source");
-assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");
+assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");\nassert(app.includes("package=com.bodyahmed77.fiftyfit"), "Google Play subscription management link must use the production package ID");\nassert(!app.includes("package=com.fittrack.app"), "Google Play subscription management still targets the retired package ID");
 assert(main.includes("function StartupGate"), "startup gate is missing");
 assert(!/^\s*import\s+\{[^}]*Keyboard[^}]*\}\s+from\s+[\"']@capacitor\/keyboard[\"'];?/m.test(main), "Capacitor Keyboard must not be statically imported at app startup");
 assert(main.includes('import("@capacitor/keyboard")'), "Capacitor Keyboard native import must remain lazy");

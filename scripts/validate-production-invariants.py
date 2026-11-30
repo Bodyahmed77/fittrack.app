@@ -83,8 +83,12 @@ require("acknowledgeSubscription(" in verify_purchase,
         "server-side Google Play acknowledgement is missing")
 require("acknowledgementState" in verify_purchase,
         "Google Play acknowledgement state is not checked")
-require("SUBSCRIPTION_STATE_CANCELED" in verify_purchase and "expiryMs > Date.now()" in verify_purchase,
-        "canceled-but-unexpired subscriptions are not handled correctly")
+require(
+    "SUBSCRIPTION_STATE_CANCELED" in verify_purchase
+    and "if (!expiryTime) return false;" in verify_purchase
+    and "expiryMs <= Date.now()" in verify_purchase
+    and 'state === "SUBSCRIPTION_STATE_CANCELED"' in verify_purchase,
+        "canceled subscriptions must remain valid only with a valid future expiry")
 require("expiresAt" in verify_purchase,
         "server does not return/track subscription expiry")
 require("acknowledgementPending" in verify_purchase,

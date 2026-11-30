@@ -58,9 +58,12 @@ async function isTrustedGitHubActionsToken(token: string) {
       issuer: "https://token.actions.githubusercontent.com",
       audience: "fiftyfit-billing-health",
     });
+    // Repositories created on/after 2026-07-15 use immutable subject claims.
     return payload.repository === "Bodyahmed77/fittrack.app"
+      && String(payload.repository_id) === "1313547470"
+      && String(payload.repository_owner_id) === "185298550"
       && payload.ref === "refs/heads/main"
-      && payload.sub === "repo:Bodyahmed77/fittrack.app:ref:refs/heads/main"
+      && payload.sub === "repo:Bodyahmed77@185298550/fittrack.app@1313547470:ref:refs/heads/main"
       && payload.workflow_ref === "Bodyahmed77/fittrack.app/.github/workflows/check-billing-backend.yml@refs/heads/main";
   } catch {
     return false;

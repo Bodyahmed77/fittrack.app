@@ -16,6 +16,7 @@ const adminEntitlementsApi = read("supabase/functions/admin-entitlements/index.t
 const verifyPurchase = read("supabase/functions/verify-purchase/index.ts");
 const entitlementOverlayPatch = read("scripts/patch-admin-entitlement-overlay.py");
 const productionFinal = read("scripts/patch-production-final.py");
+const accountDeletion = read("src/deleteAccount.js");
 const adminDashboard = read("src/AdminDashboard.jsx");
 const adminClient = read("src/adminApi.js");
 const app = read("src/App.jsx");
@@ -25,7 +26,6 @@ const adminBootV2 = read("admin/boot-v2.js");
 const adminCommandCenter = read("admin/command-center-v3.js");
 const docsAdminBoot = read("docs/admin/boot.js");
 const adminExpiryPatch = read("scripts/patch-admin-entitlement-expiry.py");
-const productionFinal = read("scripts/patch-production-final.py");
 
 assert(packageJson.type === "module", "package must use ESM");
 assert(capacitor.appId === "com.bodyahmed77.fiftyfit", "Android applicationId drift detected");
@@ -70,6 +70,14 @@ assert(adminClient.includes("body: message"), "admin notification payload must m
 
 assert(app.includes("FIFTYFIT_ADMIN_DASHBOARD_V1"), "lazy admin dashboard integration missing");
 assert(app.includes("FIFTYFIT_ACCOUNT_RECOVERY_V1"), "account recovery hardening is missing from transformed App source");
+assert(accountDeletion.includes("export async function deleteUserFirestoreNotifications"), "account deletion must clean Firestore notification subcollections");
+assert(accountDeletion.includes('collection(db, "users", targetUid, "notifications")'), "account deletion must target only the user's notification subcollection");
+assert(accountDeletion.includes("limit(400)") && accountDeletion.includes("writeBatch(db)"), "Firestore notification cleanup must use bounded batch deletes");
+const serverDeleteIndex = app.indexOf("await deleteAccountServerData();");
+const notificationDeleteIndex = app.indexOf("await deleteUserFirestoreNotifications(firebaseUser.uid);");
+const profileDeleteIndex = app.indexOf('await deleteDoc(doc(db, "users", firebaseUser.uid));');
+const authDeleteIndex = app.indexOf("await deleteUser(firebaseUser);");
+assert(serverDeleteIndex >= 0 && notificationDeleteIndex > serverDeleteIndex && profileDeleteIndex > notificationDeleteIndex && authDeleteIndex > profileDeleteIndex, "account deletion order must clean server data, notification subcollection, profile, then Firebase Auth");
 assert(adminEntitlementsApi.includes("expiry.valid && expiry.ms > now"), "server entitlement API must require a valid future purchase expiry");
 assert(
   adminEntitlementsApi.includes("function normalizeSupportSource")

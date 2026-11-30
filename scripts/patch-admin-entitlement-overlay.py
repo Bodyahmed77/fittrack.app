@@ -24,9 +24,11 @@ function normalizeAdminEntitlementOverlay(raw) {
   if (!trainingPro && !nutritionPro && !aiCoachPro) {
     return { trainingPro: false, nutritionPro: false, aiCoachPro: false, proExpiresAt: null };
   }
-  if (!proExpiresAt) return { trainingPro, nutritionPro, aiCoachPro, proExpiresAt: null };
-  const expiryMs = Date.parse(`${proExpiresAt}T23:59:59.999Z`);
-  if (Number.isFinite(expiryMs) && expiryMs <= Date.now()) {
+  const expiryMs = /^\\d{4}-\\d{2}-\\d{2}$/.test(proExpiresAt || "")
+    ? Date.parse(`${proExpiresAt}T23:59:59.999Z`)
+    : Date.parse(proExpiresAt || "");
+  // Fail closed: a support grant without a valid future expiry is inactive.
+  if (!proExpiresAt || !Number.isFinite(expiryMs) || expiryMs <= Date.now()) {
     return { trainingPro: false, nutritionPro: false, aiCoachPro: false, proExpiresAt: null };
   }
   return { trainingPro, nutritionPro, aiCoachPro, proExpiresAt };

@@ -34,8 +34,11 @@ async function verifyFirebaseIdToken(idToken: string) {
     audience: PROJECT_ID,
   });
   const uid = payload.sub || payload.user_id;
-  if (!uid) throw new Error("No uid in token");
-  return String(uid);
+  const authTime = Number(payload.auth_time);
+  if (!uid || !Number.isFinite(authTime)) {
+    throw new Error("invalid_firebase_auth_time");
+  }
+  return { uid: String(uid), authTime };
 }
 
 Deno.serve(async (req) => {
@@ -46,12 +49,21 @@ Deno.serve(async (req) => {
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match) return json(401, { error: "unauthenticated" });
 
-  let uid: string;
+  let identity: { uid: string; authTime: number };
   try {
-    uid = await verifyFirebaseIdToken(match[1]);
+    identity = await verifyFirebaseIdToken(match[1]);
   } catch {
     return json(401, { error: "unauthenticated" });
   }
+
+  // Account deletion is a sensitive, destructive action. Enforce recent
+  // reauthentication on the server too; a valid but older Firebase ID token
+  // must not bypass the client-side reauthentication screen.
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (identity.authTime > nowSeconds + 60 || nowSeconds - identity.authTime > 300) {
+    return json(401, { error: "recent_login_required" });
+  }
+  const uid = identity.uid;
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");

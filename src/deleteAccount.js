@@ -7,7 +7,8 @@
 // ============================================================
 
 import { VERIFY_PURCHASE_ENDPOINT } from "./config";
-import { auth } from "./firebase";
+import { collection, getDocs, limit, query, writeBatch } from "firebase/firestore";
+import { auth, db } from "./firebase";
 
 const DELETE_ACCOUNT_TIMEOUT_MS = 15000;
 
@@ -16,6 +17,36 @@ function deleteAccountEndpoint() {
     "/functions/v1/verify-purchase",
     "/functions/v1/delete-account",
   );
+}
+
+export async function deleteUserFirestoreNotifications(uid) {
+  const targetUid = String(uid || "").trim();
+  if (!targetUid) throw new Error("delete_account_uid_required");
+
+  const user = auth.currentUser;
+  if (!user || user.uid !== targetUid) {
+    throw new Error("delete_account_user_mismatch");
+  }
+
+  const notificationsRef = collection(db, "users", targetUid, "notifications");
+  let deleted = 0;
+
+  // Firestore does not recursively delete subcollections when the parent
+  // user document is removed. Delete in bounded batches while the user's
+  // Firebase session and owner-scoped Firestore rules are still available.
+  while (true) {
+    const snapshot = await getDocs(query(notificationsRef, limit(400)));
+    if (snapshot.empty) break;
+
+    const batch = writeBatch(db);
+    for (const notification of snapshot.docs) {
+      batch.delete(notification.ref);
+    }
+    await batch.commit();
+    deleted += snapshot.size;
+  }
+
+  return { deletedNotifications: deleted };
 }
 
 export async function deleteAccountServerData() {

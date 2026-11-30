@@ -64,6 +64,10 @@ require("function daysUntil(iso)" in production_final and "Math.ceil((ms - Date.
         "production transform does not contain the robust Pro expiry countdown")
 require("serverVerification?.expiresAt" in production_final or "serverVerification?.expiresAt" in production_final2,
         "purchase transform does not persist server-verified expiry")
+require("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1" in app
+        and "PLAY_STORE_REVALIDATION_COOLDOWN_MS" in app
+        and "syncPlayStoreAndRefresh(true)" in app,
+        "Play subscription renewals must be re-verified on app resume and at the previous expiry")
 require("FIFTYFIT_PRO_EXPIRY_WATCHDOG_V3" in production_final
         and "fiftyfit-refresh-entitlements" in production_final,
         "production transform must refresh the server entitlement ledger at expiry")

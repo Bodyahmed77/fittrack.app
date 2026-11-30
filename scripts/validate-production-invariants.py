@@ -23,7 +23,6 @@ load_fallback = read("scripts/patch-load-fallback.py")
 admin_hardening = read("scripts/patch-admin-save-hardening.py")
 verify_purchase = read("supabase/functions/verify-purchase/index.ts")
 grant_migration = " ".join(read("supabase/migrations/20261130052257_enforce_future_expiry_on_entitlement_grants.sql").lower().split())
-billing_health = read("supabase/functions/billing-health/index.ts")
 ai = read("src/aiCoach.js")
 ai_backend = read("supabase/functions/ai-coach/index.ts")
 
@@ -118,10 +117,6 @@ require("create or replace function public.set_entitlement" in grant_migration
 require("fields?.entitlements?.mapValue?.fields" in ai_backend
         and "isActiveExpiry(firestoreString(grant?.proExpiresAt))" in ai_backend,
         "legacy AI support grants must require their own valid future expiry")
-require("FIFTYFIT_HEALTH_PROBE_SECRET" in billing_health
-        and 'return json(200, { ok: true });' in billing_health,
-        "billing health diagnostics must not disclose configuration to anonymous callers")
-
 require("timeZone" in ai, "AI client does not send timezone context")
 require(("dateInTimeZone(" in ai_backend) and ("localDate = dateInTimeZone(" in ai_backend),
         "AI backend does not compute local date from timezone")

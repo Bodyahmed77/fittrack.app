@@ -58,6 +58,9 @@ jobs:
       - name: Validate Python scripts
         run: python3 -m py_compile scripts/*.py
 
+      - name: Validate admin entitlement source of truth
+        run: python3 scripts/validate-admin-entitlement-source.py
+
       - name: Validate nutrition macro math
         run: python3 scripts/validate-nutrition-macro-math.py
 

@@ -68,7 +68,18 @@ assert(adminClient.includes("body: message"), "admin notification payload must m
 
 assert(app.includes("FIFTYFIT_ADMIN_DASHBOARD_V1"), "lazy admin dashboard integration missing");
 assert(app.includes("FIFTYFIT_ACCOUNT_RECOVERY_V1"), "account recovery hardening is missing from transformed App source");
+assert(adminEntitlementsApi.includes("expiry.valid && expiry.ms > Date.now()"), "server entitlement API must require future purchase expiry");
+assert(adminEntitlementsApi.includes("purchaseEntitlements") && adminEntitlementsApi.includes("effectiveEntitlements"), "server entitlement API must return paid and effective access separately");
+assert(verifyPurchase.includes("if (!expiryTime) return false;"), "purchase verification must reject missing expiry");
+assert(verifyPurchase.includes("expiryMs <= Date.now()"), "purchase verification must reject invalid and expired expiry");
 assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");
+assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEntitlements"), "app must hydrate authoritative entitlements");
+assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
+assert(app.includes("setVerifiedEntitlements(snapshot)"), "app must update paid access only from server responses");
+assert(!app.includes("setVerifiedEntitlements({"), "client restore must not write or clear entitlement flags");
+assert(app.includes("fiftyfit-refresh-entitlements"), "purchase/restore must trigger authoritative entitlement refresh");
+assert(entitlementOverlayPatch.includes("FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2"), "app must use server-only paid entitlement overlay");
+assert(entitlementOverlayPatch.includes('key !== "entitlements"'), "client profile writes must not persist calculated entitlement flags");
 assert(app.includes("package=com.bodyahmed77.fiftyfit"), "Google Play subscription management link must use the production package ID");
 assert(!app.includes("package=com.fittrack.app"), "Google Play subscription management still targets the retired package ID");
 assert(main.includes("function StartupGate"), "startup gate is missing");

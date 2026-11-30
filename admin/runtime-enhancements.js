@@ -254,14 +254,18 @@ function renderVerifiedSubscription(payload) {
   const supportPanel = Array.from(document.querySelectorAll(".panel"))
     .find((el) => /Admin support access/.test(el.querySelector("h2")?.textContent || ""));
   const supportRows = supportPanel?.querySelectorAll(".ent");
-  if (supportRows?.length) {
-    rows.forEach(([,], index) => {
+  if (payload?.ok && supportRows?.length) {
+    rows.forEach((row, index) => {
       const key = ["trainingPro", "nutritionPro", "aiCoachPro"][index];
       const checkbox = supportRows[index]?.querySelector("input[type=checkbox]");
       if (checkbox) checkbox.checked = support[key] === true;
     });
   }
   const pills = document.querySelector(".status-pills");
+  if (pills && !payload?.ok) {
+    pills.innerHTML = '<span class="badge">Status unavailable</span>';
+    return;
+  }
   if (pills) {
     const labels = [
       ["trainingPro", "Training Pro"],

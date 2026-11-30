@@ -14,6 +14,7 @@ const health = read("supabase/functions/ai-coach-health/index.ts");
 const adminApi = read("supabase/functions/admin-api/index.ts");
 const billingHealthWorkflow = read(".github/workflows/check-billing-backend.yml");
 const billingHealth = read("supabase/functions/billing-health/index.ts");
+const adminBillingFeed = read("supabase/functions/admin-billing-feed/index.ts");
 const legacyAdmin = read("admin/app.js");
 const adminEntitlementsApi = read("supabase/functions/admin-entitlements/index.ts");
 const verifyPurchase = read("supabase/functions/verify-purchase/index.ts");
@@ -42,6 +43,13 @@ assert(aiReport.includes('status: "open"'), "AI report review status missing");
 assert(health.includes("FIFTYFIT_HEALTH_PROBE_SECRET"), "AI health probe is not operator-gated");
 assert(health.includes('return json(200, { ok: true });'), "AI health public response must stay minimal");
 
+assert(
+  adminBillingFeed.includes("jwtVerify") &&
+    adminBillingFeed.includes("async function isAdmin") &&
+    adminBillingFeed.includes('return json(req, 403, { error: "admin_required" })') &&
+    adminBillingFeed.includes('purchase_token_present'),
+  "legacy admin billing feed must remain tracked and admin-authenticated without exposing purchase tokens",
+);
 assert(adminApi.includes("assertAdmin"), "admin API must enforce admin authorization");
 assert(
   billingHealth.includes("async function firebaseUid") &&

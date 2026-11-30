@@ -69,7 +69,12 @@ assert(adminClient.includes("body: message"), "admin notification payload must m
 assert(app.includes("FIFTYFIT_ADMIN_DASHBOARD_V1"), "lazy admin dashboard integration missing");
 assert(app.includes("FIFTYFIT_ACCOUNT_RECOVERY_V1"), "account recovery hardening is missing from transformed App source");
 assert(adminEntitlementsApi.includes("expiry.valid && expiry.ms > now"), "server entitlement API must require a valid future purchase expiry");
-assert(adminEntitlementsApi.includes("!expiry.valid || expiry.ms <= Date.now()"), "server support grants must fail closed on invalid or expired dates");
+assert(
+  adminEntitlementsApi.includes("!expiry.valid || expiry.ms <= Date.now()") ||
+    (adminEntitlementsApi.includes("const active = expiry.valid && expiry.ms > Date.now();") &&
+      adminEntitlementsApi.includes("if (!active) return inactiveFlags();")),
+  "server support grants must fail closed on invalid or expired dates",
+);
 assert(adminEntitlementsApi.includes("purchaseEntitlements") && adminEntitlementsApi.includes("effectiveEntitlements"), "server entitlement API must return paid and effective access separately");
 assert(verifyPurchase.includes("if (!expiryTime) return false;"), "purchase verification must reject missing expiry");
 assert(verifyPurchase.includes("expiryMs <= Date.now()"), "purchase verification must reject invalid and expired expiry");

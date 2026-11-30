@@ -102,18 +102,26 @@ if "merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.curren
 
 # Never persist client-calculated/effective entitlement flags to Firestore and
 # never promote ordinary profile state into the server-verified paid cache.
-s = replace_once(
-    s,
-    '''        ([key]) =>
-            key !== "customTrainingPlan" &&
-            key !== "customNutritionPlan",''',
-    '''        ([key]) =>
+persist_filter = '''        ([key]) =>
             key !== "customTrainingPlan" &&
             key !== "customNutritionPlan" &&
             key !== "entitlements" &&
-            key !== "googlePlayEntitlements",''',
-    "prevent client entitlement persistence",
-)
+            key !== "googlePlayEntitlements",'''
+persist_filter_after_production = '''        ([key]) =>
+            key !== "customTrainingPlan" &&
+            key !== "customNutritionPlan" &&
+            key !== "entitlements",'''
+persist_filter_legacy = '''        ([key]) =>
+            key !== "customTrainingPlan" &&
+            key !== "customNutritionPlan",'''
+if persist_filter not in s:
+    if persist_filter_after_production in s:
+        s = s.replace(persist_filter_after_production, persist_filter, 1)
+    elif persist_filter_legacy in s:
+        s = s.replace(persist_filter_legacy, persist_filter, 1)
+    else:
+        raise SystemExit("admin-entitlement-overlay: profile persistence filter anchor not found")
+
 # Earlier production hardening scripts may already have removed this assignment
 # or changed its formatting. Remove any remaining promotion from profile state
 # without requiring one historical source spelling to exist.

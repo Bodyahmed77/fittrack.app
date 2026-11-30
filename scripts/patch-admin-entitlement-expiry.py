@@ -21,7 +21,7 @@ if missing:
     raise SystemExit("admin entitlement expiry contract missing: " + ", ".join(missing))
 
 if MARKER not in s:
-    s = f"/* {MARKER} */\\n" + s
+    s = f"/* {MARKER} */\n" + s
 
 P.write_text(s, encoding="utf-8")
 print("Admin entitlement source-of-truth and fail-closed support expiry verified")

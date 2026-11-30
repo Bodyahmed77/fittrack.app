@@ -87,6 +87,28 @@ import {
   getDocs,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
+
+async function fetchServerEntitlements(user) {
+  if (!user || typeof user.getIdToken !== "function") {
+    throw new Error("Firebase user is not ready");
+  }
+  const token = await user.getIdToken(false);
+  const response = await fetch(USER_ENTITLEMENTS_ENDPOINT, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ uid: user.uid }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload?.ok !== true) {
+    const error = new Error(payload?.message || payload?.error || `Entitlement refresh failed (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
 import logoSrc from "./assets/logo.png";
 // Professional, exercise-specific SVG illustrations (offline-safe, bundled by Vite).
 import bench_pressImg from "./assets/exercises/bench_press.svg";
@@ -184,6 +206,7 @@ import {
   AI_COACH_PRICES,
   PAYWALL_PRICES,
   BILLING_PRODUCTS,
+  USER_ENTITLEMENTS_ENDPOINT,
 } from "./config";
 import {
   purchase as billingPurchase,
@@ -12827,6 +12850,41 @@ export default function GymApp() {
   const { data, setData, setVerifiedEntitlements, loaded, writePending, saveError } = useAppData(
     firebaseUser?.uid,
   );
+
+  // Paid access is hydrated from the server-side Google Play ledger. Firestore
+  // profile entitlement booleans are intentionally not a trusted purchase source.
+  useEffect(() => {
+    if (!firebaseUser || !loaded) return;
+    let cancelled = false;
+    let inFlight = false;
+    const refresh = async () => {
+      if (cancelled || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
+      try {
+        const snapshot = await fetchServerEntitlements(firebaseUser);
+        if (!cancelled) setVerifiedEntitlements(snapshot);
+      } catch (error) {
+        console.warn("[Entitlements] authoritative refresh unavailable", error?.status || error?.message || error);
+      } finally {
+        inFlight = false;
+      }
+    };
+    const onRefresh = () => { refresh(); };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("fiftyfit-refresh-entitlements", onRefresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    const timer = window.setInterval(refresh, 60000);
+    refresh();
+    return () => {
+      cancelled = true;
+      window.removeEventListener("fiftyfit-refresh-entitlements", onRefresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(timer);
+    };
+  }, [firebaseUser, loaded, setVerifiedEntitlements]);
+
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
     if (!firebaseUser) {

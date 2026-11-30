@@ -5,9 +5,15 @@ text = APP.read_text(encoding="utf-8")
 
 IMPORT = 'import NutritionGoalsScreen from "./nutritionGoals";\n'
 if IMPORT not in text:
-    marker = 'import { deleteAccountServerData } from "./deleteAccount";\n'
-    if marker not in text:
-        raise SystemExit("nutrition goals patch: import marker not found")
+    # Support both the legacy account-deletion import and the expanded
+    # import that also cleans the user's Firestore notifications.
+    markers = (
+        'import { deleteAccountServerData, deleteUserFirestoreNotifications } from "./deleteAccount";\n',
+        'import { deleteAccountServerData } from "./deleteAccount";\n',
+    )
+    marker = next((candidate for candidate in markers if candidate in text), None)
+    if marker is None:
+        raise SystemExit("nutrition goals patch: delete-account import anchor not found")
     text = text.replace(marker, marker + IMPORT, 1)
 
 ROUTE = '''  else if (screen === "nutritionGoals")

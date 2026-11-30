@@ -12,6 +12,9 @@ const aiCoach = read("src/aiCoach.js");
 const aiReport = read("supabase/functions/ai-report/index.ts");
 const health = read("supabase/functions/ai-coach-health/index.ts");
 const adminApi = read("supabase/functions/admin-api/index.ts");
+const billingHealthWorkflow = read(".github/workflows/check-billing-backend.yml");
+const billingHealth = read("supabase/functions/billing-health/index.ts");
+const adminBillingFeed = read("supabase/functions/admin-billing-feed/index.ts");
 const legacyAdmin = read("admin/app.js");
 const adminEntitlementsApi = read("supabase/functions/admin-entitlements/index.ts");
 const verifyPurchase = read("supabase/functions/verify-purchase/index.ts");
@@ -28,8 +31,29 @@ const adminBootV2 = read("admin/boot-v2.js");
 const adminCommandCenter = read("admin/command-center-v3.js");
 const docsAdminBoot = read("docs/admin/boot.js");
 const adminExpiryPatch = read("scripts/patch-admin-entitlement-expiry.py");
+const privacyPolicy = read("src/privacy.js");
+const publicPrivacyPolicy = read("docs/privacy-policy.html");
+const accountDeletionPage = read("docs/account-deletion.html");
 
 assert(packageJson.type === "module", "package must use ESM");
+assert(
+  privacyPolicy.includes("compact summary of relevant app context") &&
+    publicPrivacyPolicy.includes("today's workout plan and exercise progress") &&
+    publicPrivacyPolicy.includes("Google's Gemini API"),
+  "in-app and public privacy policies must disclose the actual AI Coach context sent to Gemini",
+);
+assert(
+  privacyPolicy.includes("billing-event metadata") &&
+    publicPrivacyPolicy.includes("billing-event metadata") &&
+    accountDeletionPage.includes("billing-event metadata"),
+  "privacy and deletion disclosures must match the account-linked billing metadata cleanup",
+);
+assert(
+  privacyPolicy.includes("August 11, 2026") &&
+    publicPrivacyPolicy.includes("August 11, 2026") &&
+    accountDeletionPage.includes("Request account deletion"),
+  "public legal pages must retain a visible effective date and external account deletion request path",
+);
 assert(capacitor.appId === "com.bodyahmed77.fiftyfit", "Android applicationId drift detected");
 assert(firebase.includes('projectId: "fittrack-698fa"'), "Firebase projectId drift detected");
 assert(!aiCoach.includes("ensurePlayCatalogLoaded()"), "AI Coach must not load Play Billing during module startup");
@@ -40,7 +64,42 @@ assert(aiReport.includes('status: "open"'), "AI report review status missing");
 assert(health.includes("FIFTYFIT_HEALTH_PROBE_SECRET"), "AI health probe is not operator-gated");
 assert(health.includes('return json(200, { ok: true });'), "AI health public response must stay minimal");
 
+assert(
+  adminBillingFeed.includes("jwtVerify") &&
+    adminBillingFeed.includes("async function isAdmin") &&
+    adminBillingFeed.includes('return json(req, 403, { error: "admin_required" })') &&
+    adminBillingFeed.includes('purchase_token_present'),
+  "legacy admin billing feed must remain tracked and admin-authenticated without exposing purchase tokens",
+);
 assert(adminApi.includes("assertAdmin"), "admin API must enforce admin authorization");
+assert(
+  billingHealth.includes("async function firebaseUid") &&
+    billingHealth.includes("async function assertAdmin") &&
+    billingHealth.includes('return json(req, 401, { ok: false, error: "unauthenticated" })') &&
+    billingHealth.includes('return json(req, 403, { ok: false, error: "admin_required" })'),
+  "billing-health diagnostics must require a valid Firebase admin identity",
+);
+assert(
+  billingHealth.includes("purchaseVerificationPermission") &&
+    billingHealth.includes("purchases/subscriptionsv2/tokens"),
+  "billing-health must verify purchase-token API permission, not only product-list access",
+);
+assert(
+  billingHealth.includes("isTrustedGitHubActionsToken") &&
+    billingHealth.includes("token.actions.githubusercontent.com/.well-known/jwks") &&
+    billingHealth.includes('audience: "fiftyfit-billing-health"') &&
+    billingHealth.includes('String(payload.repository_id) === "1313547470"') &&
+    billingHealth.includes('String(payload.repository_owner_id) === "185298550"') &&
+    billingHealth.includes('payload.sub === "repo:Bodyahmed77@185298550/fittrack.app@1313547470:ref:refs/heads/main"') &&
+    billingHealth.includes('payload.workflow_ref === "Bodyahmed77/fittrack.app/.github/workflows/check-billing-backend.yml@refs/heads/main"'),
+  "billing-health must only allow the pinned main-branch GitHub Actions workflow as a non-Firebase caller",
+);
+assert(
+  billingHealthWorkflow.includes("id-token: write") &&
+    billingHealthWorkflow.includes("audience=fiftyfit-billing-health") &&
+    billingHealthWorkflow.includes('Authorization: Bearer ${BILLING_HEALTH_OIDC_TOKEN}'),
+  "billing health CI must use a scoped OIDC token rather than a public unauthenticated probe",
+);
 assert(adminApi.includes("ALLOWED_ORIGINS"), "admin API CORS must use an explicit allowlist");
 assert(adminApi.includes("firestoreSearchTerm"), "admin API centralized UID/email/phone search missing");
 assert(adminApi.includes("admin_audit_log"), "admin API must produce an audit trail");
@@ -100,6 +159,21 @@ assert(verifyPurchase.includes("expiryMs <= Date.now()"), "purchase verification
 assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");
 assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEntitlements"), "app must hydrate authoritative entitlements");
 assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
+assert(app.includes("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1"), "verified Play renewal revalidation must remain in canonical App source");
+assert(
+  app.includes("FIFTYFIT_LOCAL_EXPIRY_EFFECTIVE_ACCESS_V1") &&
+    app.includes("trainingPro: paidFlags.trainingPro || nextSupport.trainingPro") &&
+    app.includes("nutritionPro: paidFlags.nutritionPro || nextSupport.nutritionPro") &&
+    app.includes("aiCoachPro: paidFlags.aiCoachPro || nextSupport.aiCoachPro"),
+  "local subscription expiry must recompute top-level effective access without conflating paid and support sources",
+);
+assert(
+  app.includes("FIFTYFIT_PLAY_STORE_REVALIDATION_EXCEPTION_RETRY_V1") &&
+    app.includes('lastPlayStoreSyncAt = Date.now() - PLAY_STORE_REVALIDATION_COOLDOWN_MS;'),
+  "Play store unexpected errors must be retryable on the next foreground event",
+);
+assert(app.includes("deleteUserFirestoreNotifications"), "account deletion must clean the user's Firestore notification subcollection");
+assert(app.includes("fetchServerEntitlements"), "app must hydrate its server-authoritative entitlement state");
 assert(app.includes("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1")
   && app.includes("PLAY_STORE_REVALIDATION_COOLDOWN_MS")
   && app.includes("syncPlayStoreAndRefresh(true)")

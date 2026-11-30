@@ -205,6 +205,34 @@ jobs:
           ! grep -q 'com.fittrack.app' src/App.jsx
           grep -q 'com.bodyahmed77.fiftyfit' src/App.jsx
 
+      - name: Smoke-test deployed Edge Function authentication boundaries
+        run: |
+          set -euo pipefail
+          BASE='https://zemqiedqcujevyewfpld.supabase.co/functions/v1'
+          for FUNCTION in admin-api admin-entitlements verify-purchase ai-coach delete-account admin-billing-feed; do
+            BODY_FILE="$RUNNER_TEMP/edge-${FUNCTION}.json"
+            STATUS=$(curl --silent --show-error --max-time 20 --output "$BODY_FILE" --write-out '%{http_code}' \
+              --request POST "$BASE/$FUNCTION" \
+              --header 'Content-Type: application/json' \
+              --data '{}')
+            if [ "$STATUS" != "401" ]; then
+              echo "Expected unauthenticated $FUNCTION to return HTTP 401; received $STATUS"
+              cat "$BODY_FILE"
+              exit 1
+            fi
+            echo "$FUNCTION unauthenticated request correctly rejected (HTTP 401)"
+          done
+
+          BILLING_HEALTH_BODY="$RUNNER_TEMP/edge-billing-health.json"
+          BILLING_HEALTH_STATUS=$(curl --silent --show-error --max-time 20 --output "$BILLING_HEALTH_BODY" --write-out '%{http_code}' \
+            --request GET "$BASE/billing-health")
+          if [ "$BILLING_HEALTH_STATUS" != "401" ]; then
+            echo "Expected unauthenticated billing-health to return HTTP 401; received $BILLING_HEALTH_STATUS"
+            cat "$BILLING_HEALTH_BODY"
+            exit 1
+          fi
+          echo 'billing-health unauthenticated request correctly rejected (HTTP 401)'
+
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
@@ -238,6 +266,56 @@ jobs:
                   assert bad is None, f'Corrupt ZIP entry: {name}: {bad}'
           print('Release artifact integrity passed')
           PY
+
+      - name: Inspect signed AAB manifest and upload certificate
+        run: |
+          set -euo pipefail
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
+            'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' \
+            -o "$BUNDLETOOL"
+          echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  '"$BUNDLETOOL" | sha256sum -c -
+          java -jar "$BUNDLETOOL" dump manifest \
+            --bundle=release-artifacts/fifty-fit-release.aab \
+            --module=base > release-artifacts/ANDROID_MANIFEST.xml
+
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('release-artifacts/ANDROID_MANIFEST.xml').getroot()
+          android = '{http://schemas.android.com/apk/res/android}'
+          assert root.attrib.get('package') == 'com.bodyahmed77.fiftyfit', root.attrib
+          sdk = root.find('uses-sdk')
+          assert sdk is not None, 'uses-sdk missing from packaged AAB manifest'
+          assert sdk.attrib.get(android + 'targetSdkVersion') == '36', sdk.attrib
+          features = {
+              element.attrib.get(android + 'name'): element.attrib.get(android + 'required', 'true')
+              for element in root.findall('uses-feature')
+          }
+          for feature in (
+              'android.hardware.touchscreen',
+              'android.hardware.faketouch',
+              'android.software.leanback',
+          ):
+              assert features.get(feature) == 'false', f'{feature} must be optional: {features}'
+          print('Packaged AAB manifest package, target SDK, and optional device features passed')
+          PY
+
+          jarsigner -verify -verbose -certs release-artifacts/fifty-fit-release.aab \
+            > release-artifacts/AAB_SIGNATURE.txt 2>&1
+          grep -q 'jar verified.' release-artifacts/AAB_SIGNATURE.txt
+
+          keytool -printcert -jarfile release-artifacts/fifty-fit-release.aab \
+            > release-artifacts/AAB_UPLOAD_CERTIFICATE.txt
+          grep -qi 'C6:2C:4D:0C:0A:E9:64:62:08:87:E4:64:83:5D:E5:19:68:42:13:1B' \
+            release-artifacts/AAB_UPLOAD_CERTIFICATE.txt
+
+          (
+            cd release-artifacts
+            sha256sum ANDROID_MANIFEST.xml AAB_SIGNATURE.txt AAB_UPLOAD_CERTIFICATE.txt \
+              fifty-fit-release.aab fifty-fit-release.apk > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          echo 'Signed AAB manifest, package identity, API target, device features, upload certificate, and checksums passed.'
 
       - name: Upload verified release artifacts
         uses: actions/upload-artifact@v4

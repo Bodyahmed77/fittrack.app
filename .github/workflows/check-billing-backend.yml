@@ -7,26 +7,41 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Request a scoped GitHub Actions OIDC token
+        id: oidc
+        run: |
+          set -euo pipefail
+          RESPONSE=$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=fiftyfit-billing-health")
+          TOKEN=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])' <<< "$RESPONSE")
+          test -n "$TOKEN"
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
       - name: Check Google Play billing backend health
+        env:
+          BILLING_HEALTH_OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer ${BILLING_HEALTH_OIDC_TOKEN}" \
             https://zemqiedqcujevyewfpld.supabase.co/functions/v1/billing-health \
             -o billing-backend-check.json
-          cat billing-backend-check.json
           python3 - <<'PY'
           import json
           with open('billing-backend-check.json', encoding='utf-8') as f:
               data = json.load(f)
-          assert data.get('secretPresent') is True, data
-          assert data.get('credentialParseable') is True, data
-          assert data.get('oauthExchange') is True, data
-          assert data.get('playApiReachable') is True, data
+          assert data.get('secretPresent') is True, 'Google Play service-account secret is missing'
+          assert data.get('credentialParseable') is True, 'Google Play service-account JSON could not be parsed'
+          assert data.get('oauthExchange') is True, 'Google OAuth token exchange failed'
+          assert data.get('playApiReachable') is True, 'Google Play Android Publisher API is not reachable'
           # This is the check that actually matters: listing product
           # metadata (playApiReachable) uses a different Google Play
           # permission than reading real purchase/order data. A service
@@ -34,7 +49,7 @@ jobs:
           # "purchases & subscriptions" permission that verify-purchase
           # needs for every real transaction. Without this assertion the
           # health check can go green while production purchases 503.
-          assert data.get('purchaseVerificationPermission') is True, data
-          assert data.get('ok') is True, data
+          assert data.get('purchaseVerificationPermission') is True, 'Google Play purchase-token read permission is missing'
+          assert data.get('ok') is True, 'Google Play billing backend health check failed'
           print('Google Play billing backend health: PASS')
           PY

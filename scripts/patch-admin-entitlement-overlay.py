@@ -95,7 +95,7 @@ if "merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.curren
         raise SystemExit("admin-entitlement-overlay: snapshot commit anchor not found")
     s = s.replace(
         "        setDataRaw(merged);",
-        "        merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.current || {}, adminEntitlementsRef.current);\n        setDataRaw(merged);",
+        "        merged.googlePlayEntitlements = verifiedEntitlementsRef.current || {};\n        merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.current || {}, adminEntitlementsRef.current);\n        setDataRaw(merged);",
         1,
     )
 
@@ -110,7 +110,8 @@ s = replace_once(
     '''        ([key]) =>
             key !== "customTrainingPlan" &&
             key !== "customNutritionPlan" &&
-            key !== "entitlements",''',
+            key !== "entitlements" &&
+            key !== "googlePlayEntitlements",''',
     "prevent client entitlement persistence",
 )
 # Earlier production hardening scripts may already have removed this assignment
@@ -159,6 +160,7 @@ new_setter = '''  const setVerifiedEntitlements = useCallback((payload) => {
     verifiedEntitlementsRef.current = nextVerified;
     setDataRaw((current) => ({
       ...current,
+      googlePlayEntitlements: nextVerified,
       entitlements: mergeEntitlementSources(nextVerified, adminEntitlementsRef.current),
     }));
   }, []);'''

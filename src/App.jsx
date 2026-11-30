@@ -10184,7 +10184,8 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
                 ? "استرجاع الاشتراك"
                 : "Restore purchases"}
             </button>
-            {(data.googlePlayEntitlements?.trainingPro || data.googlePlayEntitlements?.nutritionPro || data.googlePlayEntitlements?.aiCoachPro) && (\n              <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 12, minHeight: 38, padding: "8px 12px", border: "1px solid rgba(255,255,255,.14)", borderRadius: 10, color: C.text, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>
+            {(data.googlePlayEntitlements?.trainingPro || data.googlePlayEntitlements?.nutritionPro || data.googlePlayEntitlements?.aiCoachPro) && (
+              <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 12, minHeight: 38, padding: "8px 12px", border: "1px solid rgba(255,255,255,.14)", borderRadius: 10, color: C.text, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>
               {ar ? "إدارة أو إلغاء الاشتراك من Google Play" : "Manage or cancel subscription on Google Play"}
               </a>
             )}

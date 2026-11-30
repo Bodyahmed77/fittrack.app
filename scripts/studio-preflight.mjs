@@ -31,8 +31,29 @@ const adminBootV2 = read("admin/boot-v2.js");
 const adminCommandCenter = read("admin/command-center-v3.js");
 const docsAdminBoot = read("docs/admin/boot.js");
 const adminExpiryPatch = read("scripts/patch-admin-entitlement-expiry.py");
+const privacyPolicy = read("src/privacy.js");
+const publicPrivacyPolicy = read("docs/privacy-policy.html");
+const accountDeletionPage = read("docs/account-deletion.html");
 
 assert(packageJson.type === "module", "package must use ESM");
+assert(
+  privacyPolicy.includes("compact summary of relevant app context") &&
+    publicPrivacyPolicy.includes("today's workout plan and exercise progress") &&
+    publicPrivacyPolicy.includes("Google's Gemini API"),
+  "in-app and public privacy policies must disclose the actual AI Coach context sent to Gemini",
+);
+assert(
+  privacyPolicy.includes("billing-event metadata") &&
+    publicPrivacyPolicy.includes("billing-event metadata") &&
+    accountDeletionPage.includes("billing-event metadata"),
+  "privacy and deletion disclosures must match the account-linked billing metadata cleanup",
+);
+assert(
+  privacyPolicy.includes("August 11, 2026") &&
+    publicPrivacyPolicy.includes("August 11, 2026") &&
+    accountDeletionPage.includes("Request account deletion"),
+  "public legal pages must retain a visible effective date and external account deletion request path",
+);
 assert(capacitor.appId === "com.bodyahmed77.fiftyfit", "Android applicationId drift detected");
 assert(firebase.includes('projectId: "fittrack-698fa"'), "Firebase projectId drift detected");
 assert(!aiCoach.includes("ensurePlayCatalogLoaded()"), "AI Coach must not load Play Billing during module startup");

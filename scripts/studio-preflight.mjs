@@ -76,6 +76,8 @@ assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening
 assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEntitlements"), "app must hydrate authoritative entitlements");
 assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
 assert(app.includes("setVerifiedEntitlements(snapshot)"), "app must update paid access only from server responses");
+assert(productionFinal.includes("fiftyfit-refresh-entitlements"), "verified purchase patch must refresh authoritative server entitlements");
+assert(!productionFinal.includes("setVerifiedEntitlements({"), "production purchase patch must never grant Pro directly from client flags");
 assert(!app.includes("setVerifiedEntitlements({"), "client restore must not write or clear entitlement flags");
 assert(app.includes("fiftyfit-refresh-entitlements"), "purchase/restore must trigger authoritative entitlement refresh");
 assert(entitlementOverlayPatch.includes("FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2"), "app must use server-only paid entitlement overlay");

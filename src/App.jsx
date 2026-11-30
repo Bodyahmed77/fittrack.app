@@ -12852,37 +12852,103 @@ export default function GymApp() {
     firebaseUser?.uid,
   );
 
-  // Paid access is hydrated from the server-side Google Play ledger. Firestore
-  // profile entitlement booleans are intentionally not a trusted purchase source.
+  // Paid access is hydrated from the server-side Google Play ledger.
+  // Refresh on login, foregrounding, purchase/restore and the next known expiry;
+  // do not poll every minute while a customer simply leaves the app open.
   useEffect(() => {
     if (!firebaseUser || !loaded) return;
     let cancelled = false;
     let inFlight = false;
+    let nextRefreshTimer = null;
+    let retryDelayMs = 30000;
+
+    const parseExpiryMs = (value) => {
+      const raw = value == null ? "" : String(value).trim();
+      if (!raw) return NaN;
+      const ms = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)
+        ? Date.parse(raw + "T23:59:59.999Z")
+        : Date.parse(raw);
+      return Number.isFinite(ms) ? ms : NaN;
+    };
+
+    const scheduleAtNextExpiry = (snapshot) => {
+      if (nextRefreshTimer !== null) {
+        window.clearTimeout(nextRefreshTimer);
+        nextRefreshTimer = null;
+      }
+      const now = Date.now();
+      const paidItems = snapshot?.purchaseEntitlements?.items || [];
+      const expiries = paidItems
+        .filter((item) => item?.active === true)
+        .map((item) => parseExpiryMs(item?.expiresAt))
+        .filter((ms) => Number.isFinite(ms) && ms > now);
+      const support = snapshot?.adminEntitlements || {};
+      if (support.trainingPro || support.nutritionPro || support.aiCoachPro) {
+        const supportExpiry = parseExpiryMs(support.proExpiresAt);
+        if (Number.isFinite(supportExpiry) && supportExpiry > now) expiries.push(supportExpiry);
+      }
+      if (!expiries.length) return;
+      const nextExpiry = Math.min(...expiries);
+      const delay = Math.max(1000, Math.min(nextExpiry - now + 1500, 2147480000));
+      nextRefreshTimer = window.setTimeout(() => {
+        nextRefreshTimer = null;
+        refresh();
+      }, delay);
+    };
+
+    const scheduleRetry = () => {
+      if (nextRefreshTimer !== null) window.clearTimeout(nextRefreshTimer);
+      const delay = retryDelayMs;
+      retryDelayMs = Math.min(retryDelayMs * 2, 5 * 60 * 1000);
+      nextRefreshTimer = window.setTimeout(() => {
+        nextRefreshTimer = null;
+        refresh();
+      }, delay);
+    };
+
     const refresh = async () => {
       if (cancelled || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
+      if (nextRefreshTimer !== null) {
+        window.clearTimeout(nextRefreshTimer);
+        nextRefreshTimer = null;
+      }
       try {
         const snapshot = await fetchServerEntitlements(firebaseUser);
-        if (!cancelled) setVerifiedEntitlements(snapshot);
+        if (!cancelled) {
+          setVerifiedEntitlements(snapshot);
+          retryDelayMs = 30000;
+          scheduleAtNextExpiry(snapshot);
+        }
       } catch (error) {
         console.warn("[Entitlements] authoritative refresh unavailable", error?.status || error?.message || error);
+        if (!cancelled) scheduleRetry();
       } finally {
         inFlight = false;
       }
     };
-    const onRefresh = () => { refresh(); };
+
+    const onRefresh = () => {
+      if (nextRefreshTimer !== null) {
+        window.clearTimeout(nextRefreshTimer);
+        nextRefreshTimer = null;
+      }
+      refresh();
+    };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") onRefresh();
     };
     window.addEventListener("fiftyfit-refresh-entitlements", onRefresh);
+    window.addEventListener("focus", onRefresh);
     document.addEventListener("visibilitychange", onVisibility);
-    const timer = window.setInterval(refresh, 60000);
     refresh();
+
     return () => {
       cancelled = true;
+      if (nextRefreshTimer !== null) window.clearTimeout(nextRefreshTimer);
       window.removeEventListener("fiftyfit-refresh-entitlements", onRefresh);
+      window.removeEventListener("focus", onRefresh);
       document.removeEventListener("visibilitychange", onVisibility);
-      window.clearInterval(timer);
     };
   }, [firebaseUser, loaded, setVerifiedEntitlements]);
 

@@ -12894,9 +12894,30 @@ export default function GymApp() {
       const delay = Math.max(1000, Math.min(nextExpiry - now + 1500, 2147480000));
       nextRefreshTimer = window.setTimeout(() => {
         nextRefreshTimer = null;
-        // Re-evaluate the server-provided item expiries locally first, so an
-        // expired product is closed even when the refresh request is offline.
-        setVerifiedEntitlements(snapshot);
+
+        // Re-evaluate each server-verified source using its own expiry before
+        // refreshing. A failed network request must not keep an expired product
+        // enabled, and an unrelated still-valid product/support grant must stay.
+        const at = Date.now();
+        const isFutureExpiry = (value) => {
+          const expiry = parseExpiryMs(value);
+          return Number.isFinite(expiry) && expiry > at;
+        };
+        const paidFlags = { trainingPro: false, nutritionPro: false, aiCoachPro: false };
+        for (const item of paidItems) {
+          if (item?.active !== true || !isFutureExpiry(item?.expiresAt)) continue;
+          if (item.productKey === "training_pro") paidFlags.trainingPro = true;
+          if (item.productKey === "nutrition_pro") paidFlags.nutritionPro = true;
+          if (item.productKey === "ai_coach_pro") paidFlags.aiCoachPro = true;
+        }
+        const supportActive =
+          isFutureExpiry(support.proExpiresAt);
+        setVerifiedEntitlements({
+          trainingPro: paidFlags.trainingPro || (supportActive && support.trainingPro === true),
+          nutritionPro: paidFlags.nutritionPro || (supportActive && support.nutritionPro === true),
+          aiCoachPro: paidFlags.aiCoachPro || (supportActive && support.aiCoachPro === true),
+          proExpiresAt: snapshot?.effectiveEntitlements?.proExpiresAt || null,
+        });
         refresh();
       }, delay);
     };

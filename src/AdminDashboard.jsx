@@ -116,7 +116,7 @@ function normalizeSupportEntitlements(raw) {
   const expiry = value.proExpiresAt ? String(value.proExpiresAt).trim() : "";
   const expiryMs = !expiry
     ? NaN
-    : /^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)
+    : /^\d{4}-\d{2}-\d{2}$/.test(expiry)
       ? Date.parse(`${expiry}T23:59:59.999Z`)
       : Date.parse(expiry);
   const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();

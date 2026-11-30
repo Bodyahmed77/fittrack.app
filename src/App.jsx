@@ -87,28 +87,6 @@ import {
   getDocs,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
-
-async function fetchServerEntitlements(user) {
-  if (!user || typeof user.getIdToken !== "function") {
-    throw new Error("Firebase user is not ready");
-  }
-  const token = await user.getIdToken(false);
-  const response = await fetch(USER_ENTITLEMENTS_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ uid: user.uid }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload?.ok !== true) {
-    const error = new Error(payload?.message || payload?.error || `Entitlement refresh failed (${response.status})`);
-    error.status = response.status;
-    throw error;
-  }
-  return payload;
-}
 import logoSrc from "./assets/logo.png";
 // Professional, exercise-specific SVG illustrations (offline-safe, bundled by Vite).
 import bench_pressImg from "./assets/exercises/bench_press.svg";
@@ -206,7 +184,6 @@ import {
   AI_COACH_PRICES,
   PAYWALL_PRICES,
   BILLING_PRODUCTS,
-  USER_ENTITLEMENTS_ENDPOINT,
 } from "./config";
 import {
   purchase as billingPurchase,
@@ -225,7 +202,7 @@ import {
   generateCoachReply,
 } from "./aiCoach";
 import { APP_INFO, PRIVACY_POLICY_SECTIONS, TERMS_SECTIONS } from "./privacy";
-import { deleteAccountServerData, deleteUserFirestoreNotifications } from "./deleteAccount";
+import { deleteAccountServerData } from "./deleteAccount";
 
 const TikTokWebView = registerPlugin("TikTokWebView");
 
@@ -9750,14 +9727,16 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
         return;
       }
       if (purchaseRecords.length === 0 && !res?.preview) {
-        // FIFTYFIT_SERVER_LEDGER_EMPTY_RESTORE_V1: the client store query never writes paid flags.
-        // Re-read the authoritative server ledger and keep current access until
-        // that response is received.
-        window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
+        setVerifiedEntitlements({
+          trainingPro: false,
+          nutritionPro: false,
+          aiCoachPro: false,
+          proExpiresAt: null,
+        });
         showToast(
           ar
-            ? "مفيش عمليات شراء ظاهرة في المتجر؛ بنراجع حالة اشتراكك الآمنة"
-            : "No Play purchases were returned; refreshing verified subscription status",
+            ? "مفيش اشتراكات سابقة نستردّها"
+            : "No active subscriptions to restore",
         );
         return;
       }
@@ -9829,7 +9808,6 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
         };
       }
       await setData(next);
-      window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
       showToast(
         ar
           ? "تم استرجاع اشتراكك بنجاح!"
@@ -10159,6 +10137,34 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
             </div>
           </div>
         )}
+        {(data.entitlements.trainingPro ||
+          data.entitlements.nutritionPro ||
+          data.entitlements.aiCoachPro) && (
+          <div style={{ textAlign: "center", margin: "28px 0 4px" }}>
+            <button
+              onClick={() =>
+                window.open(
+                  "https://play.google.com/store/account/subscriptions?package=com.fittrack.app",
+                  "_blank",
+                  "noopener,noreferrer",
+                )
+              }
+              style={{
+                border: "none",
+                background: "transparent",
+                color: C.sub2,
+                fontSize: 11,
+                fontWeight: 500,
+                textDecoration: "none",
+                cursor: "pointer",
+                padding: 0,
+                opacity: 0.85,
+              }}
+            >
+              {ar ? "إلغاء الاشتراك" : "Cancel subscription"}
+            </button>
+          </div>
+        )}
         {true && (
           <div style={{ textAlign: "center", margin: "10px 0 24px" }}>
             <button
@@ -10184,11 +10190,9 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
                 ? "استرجاع الاشتراك"
                 : "Restore purchases"}
             </button>
-            {(data.googlePlayEntitlements?.trainingPro || data.googlePlayEntitlements?.nutritionPro || data.googlePlayEntitlements?.aiCoachPro) && (
-              <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 12, minHeight: 38, padding: "8px 12px", border: "1px solid rgba(255,255,255,.14)", borderRadius: 10, color: C.text, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>
+            <a href="https://play.google.com/store/account/subscriptions?package=com.fittrack.app" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", marginTop: 10, color: C.sub2, fontSize: 11, textDecoration: "underline", textUnderlineOffset: 3 }}>
               {ar ? "إدارة أو إلغاء الاشتراك من Google Play" : "Manage or cancel subscription on Google Play"}
-              </a>
-            )}
+            </a>
           </div>
         )}
       </div>
@@ -12011,12 +12015,8 @@ function DeleteAccountScreen({
         await reauthenticateWithGoogleFlow(firebaseUser);
       }
 
-      // Clean owner-scoped Firestore notifications before the irreversible
-      // server-side data purge. If Firestore cleanup fails, Supabase data stays
-      // intact and the user can retry the deletion safely.
-      if (firebaseUser?.uid) {
-        await deleteUserFirestoreNotifications(firebaseUser.uid);
-      }
+      // Delete the application document only after recent authentication
+      // succeeds, so a failed account deletion does not orphan user data.
       await deleteAccountServerData();
       if (firebaseUser?.uid) {
         await deleteDoc(doc(db, "users", firebaseUser.uid));
@@ -12354,9 +12354,9 @@ function SettingsScreen({ data, setData, back, go, showToast }) {
               style={{ flex: 1, color: C.text, fontSize: 14, fontWeight: 600 }}
             >
               {pro
-                ? (data.googlePlayEntitlements?.trainingPro || data.googlePlayEntitlements?.nutritionPro || data.googlePlayEntitlements?.aiCoachPro)
-                  ? ar ? "إدارة الاشتراك" : "Manage Subscription"
-                  : ar ? "صلاحيات Pro" : "Pro Access"
+                ? ar
+                  ? "إدارة الاشتراك"
+                  : "Manage Subscription"
                 : ar
                 ? "خطط البرو"
                 : "View Pro Plans"}
@@ -12855,211 +12855,6 @@ export default function GymApp() {
   const { data, setData, setVerifiedEntitlements, loaded, writePending, saveError } = useAppData(
     firebaseUser?.uid,
   );
-
-  // Paid access is hydrated from the server-side Google Play ledger.
-  // Refresh on login, foregrounding, purchase/restore and the next known expiry;
-  // do not poll every minute while a customer simply leaves the app open.
-  useEffect(() => {
-    if (!firebaseUser || !loaded) return;
-    let cancelled = false;
-    let inFlight = false;
-    let nextRefreshTimer = null;
-    let retryTimer = null;
-    let retryDelayMs = 30000;
-
-    const parseExpiryMs = (value) => {
-      const raw = value == null ? "" : String(value).trim();
-      if (!raw) return NaN;
-      const ms = /^\d{4}-\d{2}-\d{2}$/.test(raw)
-        ? Date.parse(raw + "T23:59:59.999Z")
-        : Date.parse(raw);
-      return Number.isFinite(ms) ? ms : NaN;
-    };
-
-    const scheduleAtNextExpiry = (snapshot) => {
-      if (nextRefreshTimer !== null) {
-        window.clearTimeout(nextRefreshTimer);
-        nextRefreshTimer = null;
-      }
-      const now = Date.now();
-      const paidItems = snapshot?.purchaseEntitlements?.items || [];
-      const expiries = paidItems
-        .filter((item) => item?.active === true)
-        .map((item) => parseExpiryMs(item?.expiresAt))
-        .filter((ms) => Number.isFinite(ms) && ms > now);
-      const support = snapshot?.adminEntitlements || {};
-      if (support.trainingPro || support.nutritionPro || support.aiCoachPro) {
-        const supportExpiry = parseExpiryMs(support.proExpiresAt);
-        if (Number.isFinite(supportExpiry) && supportExpiry > now) expiries.push(supportExpiry);
-      }
-      if (!expiries.length) return;
-      const nextExpiry = Math.min(...expiries);
-      const delay = Math.max(1000, Math.min(nextExpiry - now + 1500, 2147480000));
-      nextRefreshTimer = window.setTimeout(() => {
-        nextRefreshTimer = null;
-
-        // Re-evaluate Google Play and support sources independently before the
-        // network refresh. Never copy a support grant into the verified Play cache.
-        const at = Date.now();
-        const isFutureExpiry = (value) => {
-          const expiry = parseExpiryMs(value);
-          return Number.isFinite(expiry) && expiry > at;
-        };
-        const nextPaidItems = paidItems.map((item) => {
-          const active = item?.active === true && isFutureExpiry(item?.expiresAt);
-          return {
-            ...item,
-            active,
-            status: active ? "active" : (
-              item?.purchaseState === "active" ? "expired" : String(item?.status || "unknown")
-            ),
-          };
-        });
-        const activePaidItems = nextPaidItems.filter((item) => item.active === true);
-        const paidFlags = { trainingPro: false, nutritionPro: false, aiCoachPro: false };
-        let latestPaidExpiry = null;
-        let latestPaidExpiryMs = -Infinity;
-        for (const item of activePaidItems) {
-          if (item.productKey === "training_pro") paidFlags.trainingPro = true;
-          if (item.productKey === "nutrition_pro") paidFlags.nutritionPro = true;
-          if (item.productKey === "ai_coach_pro") paidFlags.aiCoachPro = true;
-          const expiryMs = parseExpiryMs(item.expiresAt);
-          if (Number.isFinite(expiryMs) && expiryMs > latestPaidExpiryMs) {
-            latestPaidExpiryMs = expiryMs;
-            latestPaidExpiry = item.expiresAt;
-          }
-        }
-
-        const supportActive = isFutureExpiry(support.proExpiresAt);
-        const nextSupport = {
-          trainingPro: supportActive && support.trainingPro === true,
-          nutritionPro: supportActive && support.nutritionPro === true,
-          aiCoachPro: supportActive && support.aiCoachPro === true,
-          proExpiresAt: supportActive ? support.proExpiresAt : null,
-        };
-        const updatedSnapshot = {
-          ...snapshot,
-          purchaseEntitlements: {
-            ...(snapshot?.purchaseEntitlements || {}),
-            ...paidFlags,
-            proExpiresAt: latestPaidExpiry,
-            items: nextPaidItems,
-            activeItems: activePaidItems,
-          },
-          adminEntitlements: nextSupport,
-        };
-        setVerifiedEntitlements(updatedSnapshot);
-        // Keep the next local expiry armed even when the server is offline.
-        scheduleAtNextExpiry(updatedSnapshot);
-        // Google Play may have renewed this token while the app was backgrounded.
-        // Re-query the store and re-verify the token at expiry instead of only
-        // re-reading a ledger that may still contain the previous billing period.
-        void syncPlayStoreAndRefresh(true);
-      }, delay);
-    };
-
-    const scheduleRetry = () => {
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
-      const delay = retryDelayMs;
-      retryDelayMs = Math.min(retryDelayMs * 2, 5 * 60 * 1000);
-      retryTimer = window.setTimeout(() => {
-        retryTimer = null;
-        refresh();
-      }, delay);
-    };
-
-    const refresh = async () => {
-      if (cancelled || inFlight || document.visibilityState === "hidden") return;
-      inFlight = true;
-      if (retryTimer !== null) {
-        window.clearTimeout(retryTimer);
-        retryTimer = null;
-      }
-      try {
-        const snapshot = await fetchServerEntitlements(firebaseUser);
-        if (!cancelled) {
-          setVerifiedEntitlements(snapshot);
-          retryDelayMs = 30000;
-          scheduleAtNextExpiry(snapshot);
-        }
-      } catch (error) {
-        console.warn("[Entitlements] authoritative refresh unavailable", error?.status || error?.message || error);
-        if (!cancelled) scheduleRetry();
-      } finally {
-        inFlight = false;
-      }
-    };
-
-    /* FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1 */
-    const PLAY_STORE_REVALIDATION_COOLDOWN_MS = 15 * 60 * 1000;
-    // The sibling login effect performs an initial restore. Avoid immediately
-    // issuing a duplicate BillingClient query from this lifecycle effect.
-    let lastPlayStoreSyncAt = Date.now();
-    let playStoreSyncInFlight = false;
-    const syncPlayStoreAndRefresh = async (force = false) => {
-      if (cancelled || playStoreSyncInFlight) return;
-      if (!force && Date.now() - lastPlayStoreSyncAt < PLAY_STORE_REVALIDATION_COOLDOWN_MS) return;
-
-      playStoreSyncInFlight = true;
-      lastPlayStoreSyncAt = Date.now();
-      try {
-        const result = await billingRestore();
-        if (result?.error) {
-          // Allow the next foreground event to retry after a transient store
-          // failure instead of suppressing renewal recovery for 15 minutes.
-          lastPlayStoreSyncAt = Date.now() - PLAY_STORE_REVALIDATION_COOLDOWN_MS;
-          console.warn("[Entitlements] Play renewal query failed", result.error?.code || result.error?.message);
-        } else if (!cancelled && !result?.preview && !result?.unsupported) {
-          const records = Array.isArray(result?.purchases) ? result.purchases : [];
-          let verificationFailed = false;
-          for (const record of records) {
-            if (cancelled) break;
-            try {
-              await registerServerEntitlement(
-                record.productId,
-                record.productId,
-                record.result || record,
-              );
-            } catch (error) {
-              verificationFailed = true;
-              console.warn("[Entitlements] Play renewal revalidation failed", record?.productId, error?.code || error?.message);
-            }
-          }
-          if (verificationFailed) {
-            lastPlayStoreSyncAt = Date.now() - PLAY_STORE_REVALIDATION_COOLDOWN_MS;
-          }
-        }
-      } catch (error) {
-        console.warn("[Entitlements] Play store revalidation unavailable", error?.code || error?.message);
-      } finally {
-        playStoreSyncInFlight = false;
-        if (!cancelled) refresh();
-      }
-    };
-
-    const onRefresh = () => {
-      refresh();
-    };
-    const onForeground = () => {
-      if (document.visibilityState === "hidden") return;
-      onRefresh();
-      void syncPlayStoreAndRefresh(false);
-    };
-    window.addEventListener("fiftyfit-refresh-entitlements", onRefresh);
-    window.addEventListener("focus", onForeground);
-    document.addEventListener("visibilitychange", onForeground);
-    refresh();
-
-    return () => {
-      cancelled = true;
-      if (nextRefreshTimer !== null) window.clearTimeout(nextRefreshTimer);
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
-      window.removeEventListener("fiftyfit-refresh-entitlements", onRefresh);
-      window.removeEventListener("focus", onForeground);
-      document.removeEventListener("visibilitychange", onForeground);
-    };
-  }, [firebaseUser, loaded, setVerifiedEntitlements]);
-
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
     if (!firebaseUser) {
@@ -13074,39 +12869,64 @@ export default function GymApp() {
   useEffect(() => {
     if (!firebaseUser || !loaded) return undefined;
     let cancelled = false;
-    // Google Play restore supplies purchase tokens only. Server-side Supabase
-    // entitlements remain the sole source of Pro access flags.
+    // On sign-in: query Play purchases, then server-verify each token.
+    // Never grant Pro from client-side purchase presence alone.
     (async () => {
       try {
         const result = await billingRestore();
-        if (cancelled || result?.preview || result?.unsupported) return;
-        const records = Array.isArray(result?.purchases) ? result.purchases : [];
+        if (cancelled) return;
+        const records = result?.purchases || [];
+        if (!records.length) {
+          // An empty real Play query means there are no active purchases.
+          // Preview/unsupported results are not authoritative and must not wipe offline state.
+          if (result?.preview || result?.unsupported) return;
+          setVerifiedEntitlements({
+            trainingPro: false,
+            nutritionPro: false,
+            aiCoachPro: false,
+            proExpiresAt: null,
+          });
+          return;
+        }
+        const activated = {
+          trainingPro: false,
+          nutritionPro: false,
+          aiCoachPro: false,
+          proExpiresAt: null,
+        };
         for (const rec of records) {
-          if (cancelled) return;
           try {
             await registerServerEntitlement(
               rec.productId,
               rec.productId,
-              rec.result || rec,
+              rec.result,
             );
-          } catch (error) {
-            console.warn("login restore verification failed", rec?.productId, error?.code || error?.message);
+            if (rec.planId === "training" || rec.planId === "both") {
+              activated.trainingPro = true;
+            }
+            if (rec.planId === "nutrition" || rec.planId === "both") {
+              activated.nutritionPro = true;
+            }
+            if (rec.planId === "ai") {
+              activated.aiCoachPro = true;
+            }
+          } catch (e) {
+            console.warn("login restore verify failed", rec?.productId, e?.code);
           }
         }
-        // Even an empty store query causes a server refresh; it never directly
-        // clears paid access from client-side Billing state.
-        if (!cancelled) {
-          window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
+        if (cancelled) return;
+        if (activated.trainingPro || activated.nutritionPro || activated.aiCoachPro) {
+          setVerifiedEntitlements(activated);
         }
-      } catch (error) {
-        // Keep the last server-verified state during a transient Play outage.
-        console.warn("login billing restore failed", error);
+      } catch (e) {
+        // Keep current local UI state; do not force-clear on restore failure.
+        console.warn("login billing restore failed", e);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [firebaseUser, loaded]);
+  }, [firebaseUser, loaded, setVerifiedEntitlements]);
   const [phase, setPhase] = useState("splash");
   const [localLang, setLocalLang] = useState(readStoredLanguage);
   useEffect(() => {

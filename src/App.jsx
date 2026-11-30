@@ -9750,7 +9750,7 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
         return;
       }
       if (purchaseRecords.length === 0 && !res?.preview) {
-        // The client store query is not allowed to write paid access flags.
+        // FIFTYFIT_SERVER_LEDGER_EMPTY_RESTORE_V1: the client store query never writes paid flags.
         // Re-read the authoritative server ledger and keep current access until
         // that response is received.
         window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));

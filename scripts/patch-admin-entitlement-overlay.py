@@ -113,12 +113,18 @@ s = replace_once(
             key !== "entitlements",''',
     "prevent client entitlement persistence",
 )
-s = replace_once(
-    s,
-    "      verifiedEntitlementsRef.current = next.entitlements;",
+# Earlier production hardening scripts may already have removed this assignment
+# or changed its formatting. Remove any remaining promotion from profile state
+# without requiring one historical source spelling to exist.
+s, removed_profile_entitlement_assignments = re.subn(
+    r"^\\s*verifiedEntitlementsRef\\.current\\s*=\\s*(?:next|data)\\.entitlements(?:\\s*\\|\\|\\s*\\{\\})?;\\s*$",
     "      // Paid entitlement state is updated only by server verification.",
-    "prevent profile writes from promoting paid access",
+    s,
+    flags=re.MULTILINE,
 )
+if re.search(r"verifiedEntitlementsRef\\.current\\s*=\\s*(?:next|data)\\.entitlements", s):
+    raise SystemExit("profile entitlement state must never populate the server-verified cache")
+
 
 if "    verifiedEntitlementsRef.current = null;\\n    adminEntitlementsRef.current = null;\\n    setLoaded(false);" not in s:
     s = replace_once(

@@ -63,7 +63,7 @@ async function request(action, payload = {}) {
 
 export const adminApi = {
   overview: () => request("overview"),
-  searchUsers: (email) => request("users_search", { email }),
+  searchUsers: (query) => request("users_search", { query }),
   reports: (status = "", limit = 50) => request("reports_list", { status, limit }),
   billing: (limit = 50) => request("billing_recent", { limit }),
   audit: (limit = 50) => request("audit_recent", { limit }),

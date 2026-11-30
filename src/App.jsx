@@ -12862,6 +12862,7 @@ export default function GymApp() {
     let cancelled = false;
     let inFlight = false;
     let nextRefreshTimer = null;
+    let retryTimer = null;
     let retryDelayMs = 30000;
 
     const parseExpiryMs = (value) => {
@@ -12895,39 +12896,69 @@ export default function GymApp() {
       nextRefreshTimer = window.setTimeout(() => {
         nextRefreshTimer = null;
 
-        // Re-evaluate each server-verified source using its own expiry before
-        // refreshing. A failed network request must not keep an expired product
-        // enabled, and an unrelated still-valid product/support grant must stay.
+        // Re-evaluate Google Play and support sources independently before the
+        // network refresh. Never copy a support grant into the verified Play cache.
         const at = Date.now();
         const isFutureExpiry = (value) => {
           const expiry = parseExpiryMs(value);
           return Number.isFinite(expiry) && expiry > at;
         };
+        const nextPaidItems = paidItems.map((item) => {
+          const active = item?.active === true && isFutureExpiry(item?.expiresAt);
+          return {
+            ...item,
+            active,
+            status: active ? "active" : (
+              item?.purchaseState === "active" ? "expired" : String(item?.status || "unknown")
+            ),
+          };
+        });
+        const activePaidItems = nextPaidItems.filter((item) => item.active === true);
         const paidFlags = { trainingPro: false, nutritionPro: false, aiCoachPro: false };
-        for (const item of paidItems) {
-          if (item?.active !== true || !isFutureExpiry(item?.expiresAt)) continue;
+        let latestPaidExpiry = null;
+        let latestPaidExpiryMs = -Infinity;
+        for (const item of activePaidItems) {
           if (item.productKey === "training_pro") paidFlags.trainingPro = true;
           if (item.productKey === "nutrition_pro") paidFlags.nutritionPro = true;
           if (item.productKey === "ai_coach_pro") paidFlags.aiCoachPro = true;
+          const expiryMs = parseExpiryMs(item.expiresAt);
+          if (Number.isFinite(expiryMs) && expiryMs > latestPaidExpiryMs) {
+            latestPaidExpiryMs = expiryMs;
+            latestPaidExpiry = item.expiresAt;
+          }
         }
-        const supportActive =
-          isFutureExpiry(support.proExpiresAt);
-        setVerifiedEntitlements({
-          trainingPro: paidFlags.trainingPro || (supportActive && support.trainingPro === true),
-          nutritionPro: paidFlags.nutritionPro || (supportActive && support.nutritionPro === true),
-          aiCoachPro: paidFlags.aiCoachPro || (supportActive && support.aiCoachPro === true),
-          proExpiresAt: snapshot?.effectiveEntitlements?.proExpiresAt || null,
-        });
+
+        const supportActive = isFutureExpiry(support.proExpiresAt);
+        const nextSupport = {
+          trainingPro: supportActive && support.trainingPro === true,
+          nutritionPro: supportActive && support.nutritionPro === true,
+          aiCoachPro: supportActive && support.aiCoachPro === true,
+          proExpiresAt: supportActive ? support.proExpiresAt : null,
+        };
+        const updatedSnapshot = {
+          ...snapshot,
+          purchaseEntitlements: {
+            ...(snapshot?.purchaseEntitlements || {}),
+            ...paidFlags,
+            proExpiresAt: latestPaidExpiry,
+            items: nextPaidItems,
+            activeItems: activePaidItems,
+          },
+          adminEntitlements: nextSupport,
+        };
+        setVerifiedEntitlements(updatedSnapshot);
+        // Keep the next local expiry armed even when the server is offline.
+        scheduleAtNextExpiry(updatedSnapshot);
         refresh();
       }, delay);
     };
 
     const scheduleRetry = () => {
-      if (nextRefreshTimer !== null) window.clearTimeout(nextRefreshTimer);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       const delay = retryDelayMs;
       retryDelayMs = Math.min(retryDelayMs * 2, 5 * 60 * 1000);
-      nextRefreshTimer = window.setTimeout(() => {
-        nextRefreshTimer = null;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
         refresh();
       }, delay);
     };
@@ -12935,9 +12966,9 @@ export default function GymApp() {
     const refresh = async () => {
       if (cancelled || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
-      if (nextRefreshTimer !== null) {
-        window.clearTimeout(nextRefreshTimer);
-        nextRefreshTimer = null;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
       }
       try {
         const snapshot = await fetchServerEntitlements(firebaseUser);
@@ -12955,10 +12986,6 @@ export default function GymApp() {
     };
 
     const onRefresh = () => {
-      if (nextRefreshTimer !== null) {
-        window.clearTimeout(nextRefreshTimer);
-        nextRefreshTimer = null;
-      }
       refresh();
     };
     const onVisibility = () => {
@@ -12972,6 +12999,7 @@ export default function GymApp() {
     return () => {
       cancelled = true;
       if (nextRefreshTimer !== null) window.clearTimeout(nextRefreshTimer);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       window.removeEventListener("fiftyfit-refresh-entitlements", onRefresh);
       window.removeEventListener("focus", onRefresh);
       document.removeEventListener("visibilitychange", onVisibility);

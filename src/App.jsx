@@ -12865,7 +12865,7 @@ export default function GymApp() {
     const parseExpiryMs = (value) => {
       const raw = value == null ? "" : String(value).trim();
       if (!raw) return NaN;
-      const ms = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)
+      const ms = /^\d{4}-\d{2}-\d{2}$/.test(raw)
         ? Date.parse(raw + "T23:59:59.999Z")
         : Date.parse(raw);
       return Number.isFinite(ms) ? ms : NaN;

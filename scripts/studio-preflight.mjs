@@ -12,6 +12,7 @@ const aiCoach = read("src/aiCoach.js");
 const aiReport = read("supabase/functions/ai-report/index.ts");
 const health = read("supabase/functions/ai-coach-health/index.ts");
 const adminApi = read("supabase/functions/admin-api/index.ts");
+const billingHealth = read("supabase/functions/billing-health/index.ts");
 const legacyAdmin = read("admin/app.js");
 const adminEntitlementsApi = read("supabase/functions/admin-entitlements/index.ts");
 const verifyPurchase = read("supabase/functions/verify-purchase/index.ts");
@@ -41,6 +42,18 @@ assert(health.includes("FIFTYFIT_HEALTH_PROBE_SECRET"), "AI health probe is not 
 assert(health.includes('return json(200, { ok: true });'), "AI health public response must stay minimal");
 
 assert(adminApi.includes("assertAdmin"), "admin API must enforce admin authorization");
+assert(
+  billingHealth.includes("async function firebaseUid") &&
+    billingHealth.includes("async function assertAdmin") &&
+    billingHealth.includes('return json(req, 401, { ok: false, error: "unauthenticated" })') &&
+    billingHealth.includes('return json(req, 403, { ok: false, error: "admin_required" })'),
+  "billing-health diagnostics must require a valid Firebase admin identity",
+);
+assert(
+  billingHealth.includes("purchaseVerificationPermission") &&
+    billingHealth.includes("purchases/subscriptionsv2/tokens"),
+  "billing-health must verify purchase-token API permission, not only product-list access",
+);
 assert(adminApi.includes("ALLOWED_ORIGINS"), "admin API CORS must use an explicit allowlist");
 assert(adminApi.includes("firestoreSearchTerm"), "admin API centralized UID/email/phone search missing");
 assert(adminApi.includes("admin_audit_log"), "admin API must produce an audit trail");

@@ -109,6 +109,12 @@ require("revoke all privileges on function public.claim_and_grant_entitlements" 
         and "grant execute on function public.claim_and_grant_entitlements" in grant_migration
         and "to service_role" in grant_migration,
         "entitlement grant RPC must remain service-role-only")
+require("create or replace function public.set_entitlement" in grant_migration
+        and "if p_product_key is null" in grant_migration
+        and "if p_expires_at is null or p_expires_at <= now()" in grant_migration
+        and "revoke all privileges on function public.set_entitlement" in grant_migration
+        and "grant execute on function public.set_entitlement" in grant_migration,
+        "legacy entitlement writer must also reject missing/expired expiry and stay service-role-only")
 require("fields?.entitlements?.mapValue?.fields" in ai_backend
         and "isActiveExpiry(firestoreString(grant?.proExpiresAt))" in ai_backend,
         "legacy AI support grants must require their own valid future expiry")

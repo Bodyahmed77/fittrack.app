@@ -12,6 +12,7 @@ const aiCoach = read("src/aiCoach.js");
 const aiReport = read("supabase/functions/ai-report/index.ts");
 const health = read("supabase/functions/ai-coach-health/index.ts");
 const adminApi = read("supabase/functions/admin-api/index.ts");
+const billingHealthWorkflow = read(".github/workflows/check-billing-backend.yml");
 const billingHealth = read("supabase/functions/billing-health/index.ts");
 const legacyAdmin = read("admin/app.js");
 const adminEntitlementsApi = read("supabase/functions/admin-entitlements/index.ts");
@@ -53,6 +54,19 @@ assert(
   billingHealth.includes("purchaseVerificationPermission") &&
     billingHealth.includes("purchases/subscriptionsv2/tokens"),
   "billing-health must verify purchase-token API permission, not only product-list access",
+);
+assert(
+  billingHealth.includes("isTrustedGitHubActionsToken") &&
+    billingHealth.includes("token.actions.githubusercontent.com/.well-known/jwks") &&
+    billingHealth.includes('audience: "fiftyfit-billing-health"') &&
+    billingHealth.includes('payload.workflow_ref === "Bodyahmed77/fittrack.app/.github/workflows/check-billing-backend.yml@refs/heads/main"'),
+  "billing-health must only allow the pinned main-branch GitHub Actions workflow as a non-Firebase caller",
+);
+assert(
+  billingHealthWorkflow.includes("id-token: write") &&
+    billingHealthWorkflow.includes("audience=fiftyfit-billing-health") &&
+    billingHealthWorkflow.includes('Authorization: Bearer ${BILLING_HEALTH_OIDC_TOKEN}'),
+  "billing health CI must use a scoped OIDC token rather than a public unauthenticated probe",
 );
 assert(adminApi.includes("ALLOWED_ORIGINS"), "admin API CORS must use an explicit allowlist");
 assert(adminApi.includes("firestoreSearchTerm"), "admin API centralized UID/email/phone search missing");

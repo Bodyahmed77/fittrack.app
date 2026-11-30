@@ -100,6 +100,11 @@ assert(verifyPurchase.includes("expiryMs <= Date.now()"), "purchase verification
 assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");
 assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEntitlements"), "app must hydrate authoritative entitlements");
 assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
+assert(app.includes("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1")
+  && app.includes("PLAY_STORE_REVALIDATION_COOLDOWN_MS")
+  && app.includes("syncPlayStoreAndRefresh(true)")
+  && app.includes("await registerServerEntitlement("),
+  "Play subscription tokens must be re-verified on foreground and at the previous expiry to capture automatic renewals");
 assert(app.includes("setVerifiedEntitlements(snapshot)"), "app must update paid access only from server responses");
 assert(productionFinal.includes("fiftyfit-refresh-entitlements"), "verified purchase patch must refresh authoritative server entitlements");
 const emptyRestoreIndex = app.indexOf("FIFTYFIT_SERVER_LEDGER_EMPTY_RESTORE_V1");

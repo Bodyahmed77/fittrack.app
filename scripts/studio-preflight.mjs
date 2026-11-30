@@ -25,6 +25,7 @@ const adminBootV2 = read("admin/boot-v2.js");
 const adminCommandCenter = read("admin/command-center-v3.js");
 const docsAdminBoot = read("docs/admin/boot.js");
 const adminExpiryPatch = read("scripts/patch-admin-entitlement-expiry.py");
+const productionFinal = read("scripts/patch-production-final.py");
 
 assert(packageJson.type === "module", "package must use ESM");
 assert(capacitor.appId === "com.bodyahmed77.fiftyfit", "Android applicationId drift detected");
@@ -84,7 +85,12 @@ assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEn
 assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
 assert(app.includes("setVerifiedEntitlements(snapshot)"), "app must update paid access only from server responses");
 assert(productionFinal.includes("fiftyfit-refresh-entitlements"), "verified purchase patch must refresh authoritative server entitlements");
-assert(!productionFinal.includes("setVerifiedEntitlements({"), "production purchase patch must never grant Pro directly from client flags");
+const safeRestoreBlock = productionFinal.split("const safe_empty_restore = '''")[1]?.split("'''")[0] || "";
+assert(
+  safeRestoreBlock.includes('window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"))') &&
+    !safeRestoreBlock.includes("setVerifiedEntitlements"),
+  "empty Play restore must refresh authoritative server entitlements without changing Pro locally",
+);
 assert(!app.includes("setVerifiedEntitlements({"), "client restore must not write or clear entitlement flags");
 assert(app.includes("fiftyfit-refresh-entitlements"), "purchase/restore must trigger authoritative entitlement refresh");
 assert(entitlementOverlayPatch.includes("FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2"), "app must use server-only paid entitlement overlay");

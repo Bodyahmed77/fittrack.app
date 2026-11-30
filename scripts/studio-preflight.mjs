@@ -93,10 +93,14 @@ assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEn
 assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
 assert(app.includes("setVerifiedEntitlements(snapshot)"), "app must update paid access only from server responses");
 assert(productionFinal.includes("fiftyfit-refresh-entitlements"), "verified purchase patch must refresh authoritative server entitlements");
-const safeRestoreBlock = productionFinal.split("const safe_empty_restore = '''")[1]?.split("'''")[0] || "";
+const emptyRestoreIndex = app.indexOf("FIFTYFIT_SERVER_LEDGER_EMPTY_RESTORE_V1");
+const emptyRestoreEnd = app.indexOf("// Server-verify each purchase token.", emptyRestoreIndex);
+const emptyRestoreBlock = emptyRestoreIndex >= 0 && emptyRestoreEnd > emptyRestoreIndex
+  ? app.slice(emptyRestoreIndex, emptyRestoreEnd)
+  : "";
 assert(
-  safeRestoreBlock.includes('window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"))') &&
-    !safeRestoreBlock.includes("setVerifiedEntitlements"),
+  emptyRestoreBlock.includes('window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"))') &&
+    !emptyRestoreBlock.includes("setVerifiedEntitlements"),
   "empty Play restore must refresh authoritative server entitlements without changing Pro locally",
 );
 assert(!app.includes("setVerifiedEntitlements({"), "client restore must not write or clear entitlement flags");

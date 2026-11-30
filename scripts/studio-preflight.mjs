@@ -114,6 +114,12 @@ assert(
 );
 assert(!emptyRestoreBlock.includes("setVerifiedEntitlements("), "client restore must not write or clear entitlement flags");
 assert(productionFinal.includes("const effective = entitlements?.effectiveEntitlements || entitlements;"), "production setter must unwrap the effective entitlement API payload");
+assert(app.includes("purchaseEntitlements: {") && app.includes("adminEntitlements: nextSupport"), "local expiry updates must keep Play purchases and support grants in separate payloads");
+assert(app.includes("scheduleAtNextExpiry(updatedSnapshot)"), "next local expiry must remain scheduled after an offline expiry event");
+assert(app.includes("let retryTimer = null;") && app.includes("retryTimer = window.setTimeout"), "network retries must use a timer separate from local entitlement expiry");
+assert(!app.includes("paidFlags.trainingPro || (supportActive"), "support grants must never be promoted into the Google Play verified cache");
+assert(entitlementOverlayPatch.includes("const purchase = payload?.purchaseEntitlements || payload || {};"), "client overlay must hydrate paid flags from the purchase source only");
+assert(entitlementOverlayPatch.includes("payload?.adminEntitlements"), "client overlay must hydrate support grants from their separate source");
 assert(app.includes("const paidFlags = { trainingPro: false, nutritionPro: false, aiCoachPro: false };"), "expiry refresh must recompute paid access per product");
 assert(app.includes("isFutureExpiry(item?.expiresAt)"), "expiry refresh must close expired purchase rows locally");
 assert(app.includes("supportActive && support.trainingPro === true"), "expiry refresh must preserve independently valid support access");

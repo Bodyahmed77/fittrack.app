@@ -67,26 +67,23 @@ export const adminApi = {
   reports: (status = "", limit = 50) => request("reports_list", { status, limit }),
   billing: (limit = 50) => request("billing_recent", { limit }),
   audit: (limit = 50) => request("audit_recent", { limit }),
-  updateReport: (reportId, status) => request("report_update", { reportId, status }),
+  updateReport: (reportId, status) => request("report_update", { id: reportId, status }),
   updateUserAccount: (targetUid, name, phone) =>
     request("user_account_update", { targetUid, name, phone }),
-  updateUserPro: (targetUid, enabled) =>
+  updateUserPro: (targetUid, enabled, proExpiresAt = null) =>
     request("user_pro_update", {
       targetUid,
-      trainingPro: !!enabled,
-      nutritionPro: !!enabled,
-      aiCoachPro: !!enabled,
+      changes: {
+        trainingPro: !!enabled,
+        nutritionPro: !!enabled,
+        aiCoachPro: !!enabled,
+        proExpiresAt,
+      },
     }),
   updateUserEntitlements: (targetUid, changes = {}) =>
-    request("user_pro_update", {
-      targetUid,
-      trainingPro: changes.trainingPro,
-      nutritionPro: changes.nutritionPro,
-      aiCoachPro: changes.aiCoachPro,
-      proExpiresAt: changes.proExpiresAt,
-    }),
+    request("user_pro_update", { targetUid, changes }),
   sendNotification: (targetUid, title, message) =>
-    request("send_notification", { targetUid, title, message }),
+    request("send_notification", { targetUid, title, body: message }),
 };
 
 export default adminApi;

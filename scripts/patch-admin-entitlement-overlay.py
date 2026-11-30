@@ -151,11 +151,22 @@ new_setter = '''  const setVerifiedEntitlements = useCallback((payload) => {
     if (payload?.adminEntitlements) {
       adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(payload.adminEntitlements);
     }
+    const items = Array.isArray(purchase.items) ? purchase.items : null;
+    const hasActiveProduct = (productKey) => {
+      if (!items) return false;
+      return items.some((item) => {
+        if (item?.productKey !== productKey || item?.status !== "active") return false;
+        const expiry = item?.expiresAt ? Date.parse(String(item.expiresAt)) : NaN;
+        return Number.isFinite(expiry) && expiry > Date.now();
+      });
+    };
     const nextVerified = {
-      trainingPro: purchase.trainingPro === true,
-      nutritionPro: purchase.nutritionPro === true,
-      aiCoachPro: purchase.aiCoachPro === true,
+      trainingPro: items ? hasActiveProduct("training_pro") : purchase.trainingPro === true,
+      nutritionPro: items ? hasActiveProduct("nutrition_pro") : purchase.nutritionPro === true,
+      aiCoachPro: items ? hasActiveProduct("ai_coach_pro") : purchase.aiCoachPro === true,
       proExpiresAt: purchase.proExpiresAt || null,
+      items: items || [],
+      activeItems: Array.isArray(purchase.activeItems) ? purchase.activeItems : [],
     };
     verifiedEntitlementsRef.current = nextVerified;
     setDataRaw((current) => ({

@@ -16,7 +16,8 @@ const adminDashboard = read("src/AdminDashboard.jsx");
 const adminClient = read("src/adminApi.js");
 const app = read("src/App.jsx");
 const main = read("src/main.jsx");
-const adminBoot = read("admin/boot.js");\nconst adminBootV2 = read("admin/boot-v2.js");
+const adminBoot = read("admin/boot.js");
+const adminBootV2 = read("admin/boot-v2.js");
 const adminCommandCenter = read("admin/command-center-v3.js");
 const docsAdminBoot = read("docs/admin/boot.js");
 const adminExpiryPatch = read("scripts/patch-admin-entitlement-expiry.py");
@@ -38,7 +39,9 @@ assert(adminApi.includes("firestoreSearchUserByEmail") || adminApi.includes("fir
 assert(adminApi.includes("admin_audit_log"), "admin API must produce an audit trail");
 assert(adminApi.includes("user_pro_update"), "admin Pro management action missing");
 assert(adminApi.includes("send_notification"), "admin notification action missing");
-assert(adminApi.includes("function parseExpiry"), "admin expiry parser missing");\nassert(adminApi.includes("effectiveEntitlements"), "admin API must enrich customers with paid + support entitlement sources");\nassert(adminApi.includes(".gt(\\"expires_at\\", now)"), "admin paid customer metrics must require future expiry");
+assert(adminApi.includes("function parseExpiry"), "admin expiry parser missing");
+assert(adminApi.includes("effectiveEntitlements"), "admin API must enrich customers with paid + support entitlement sources");
+assert(adminApi.includes('.gt("expires_at", now)'), "admin paid customer metrics must require future expiry");
 assert(
   adminApi.includes("return parsed.valid && parsed.ms > Date.now();") ||
   (adminApi.includes("function activeExpiry") && adminApi.includes("p.valid && p.ms > Date.now();")),
@@ -50,10 +53,15 @@ assert(adminDashboard.includes("Google Play entitlements"), "paid entitlement se
 assert(adminDashboard.includes("AI Reports"), "admin dashboard reports view missing");
 assert(adminDashboard.includes("Billing"), "admin dashboard billing view missing");
 assert(adminDashboard.includes("Audit"), "admin dashboard audit view missing");
-assert(adminDashboard.includes("googlePlayEntitlements"), "admin dashboard must use server-enriched Google Play purchase state");\nassert(adminDashboard.includes("purchaseItemForKey"), "admin dashboard purchase history/status detail missing");\nassert(adminDashboard.includes("future expiry date before granting access"), "admin support grants must require explicit future expiry");
-assert(adminExpiryPatch.includes("const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();"), "admin support expiry patch is not fail-closed");
+assert(adminDashboard.includes("googlePlayEntitlements"), "admin dashboard must use server-enriched Google Play purchase state");
+assert(adminDashboard.includes("purchaseItemForKey"), "admin dashboard purchase history/status detail missing");
+assert(adminDashboard.includes("future expiry date before granting access"), "admin support grants must require explicit future expiry");
+assert(adminExpiryPatch.includes("const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();"), "admin support expiry patch must assert strict expiry semantics");
+assert(adminExpiryPatch.includes("purchaseItemForKey"), "admin expiry gate must validate canonical purchase details");
 assert(adminClient.includes("/functions/v1/admin-api"), "admin API client endpoint missing");
-assert(adminClient.includes("searchUsers"), "admin API client user-search method missing");\nassert(adminClient.includes("request(\\"user_pro_update\\", { targetUid, changes })"), "admin support grant payload must match backend contract");\nassert(adminClient.includes("body: message"), "admin notification payload must match backend contract");
+assert(adminClient.includes("searchUsers"), "admin API client user-search method missing");
+assert(adminClient.includes('request("user_pro_update", { targetUid, changes })'), "admin support grant payload must match backend contract");
+assert(adminClient.includes("body: message"), "admin notification payload must match backend contract");
 
 assert(app.includes("FIFTYFIT_ADMIN_DASHBOARD_V1"), "lazy admin dashboard integration missing");
 assert(app.includes("FIFTYFIT_ACCOUNT_RECOVERY_V1"), "account recovery hardening is missing from transformed App source");
@@ -70,7 +78,9 @@ assert(adminCommandCenter.includes("System Health"), "large admin system health 
 assert(adminCommandCenter.includes("Export CSV"), "large admin export action is missing");
 assert(adminCommandCenter.includes("fetchTotalUsers"), "large admin exact customer count action is missing");
 assert(adminCommandCenter.includes('api("users_count")'), "large admin must use centralized users_count API");
-assert(adminBoot.includes("command-center-v3.js"), "canonical admin boot is not loading command center v3");\nassert(adminBootV2.includes("command-center-v3.js"), "deployed /admin boot-v2 must load command center v3");\nassert(adminBootV2.includes("publish-any-plan.js"), "deployed /admin boot-v2 must load plan publishing controls");
+assert(adminBoot.includes("command-center-v3.js"), "canonical admin boot is not loading command center v3");
+assert(adminBootV2.includes("command-center-v3.js"), "deployed /admin boot-v2 must load command center v3");
+assert(adminBootV2.includes("publish-any-plan.js"), "deployed /admin boot-v2 must load plan publishing controls");
 assert(docsAdminBoot.includes("command-center-v3.js"), "GitHub Pages admin boot is not loading command center v3");
 
 for (const file of ["src/firebase.js", "src/aiCoach.js", "src/aiReport.js", "capacitor.config.json"]) {

@@ -70,9 +70,9 @@ assert(app.includes("FIFTYFIT_ADMIN_DASHBOARD_V1"), "lazy admin dashboard integr
 assert(app.includes("FIFTYFIT_ACCOUNT_RECOVERY_V1"), "account recovery hardening is missing from transformed App source");
 assert(adminEntitlementsApi.includes("expiry.valid && expiry.ms > now"), "server entitlement API must require a valid future purchase expiry");
 assert(
-  adminEntitlementsApi.includes("!expiry.valid || expiry.ms <= Date.now()") ||
-    (adminEntitlementsApi.includes("const active = expiry.valid && expiry.ms > Date.now();") &&
-      adminEntitlementsApi.includes("if (!active) return inactiveFlags();")),
+  adminEntitlementsApi.includes("function normalizeSupportSource")
+    && adminEntitlementsApi.includes("const active = expiry.valid && expiry.ms > Date.now();")
+    && adminEntitlementsApi.includes("return inactiveFlags();"),
   "server support grants must fail closed on invalid or expired dates",
 );
 assert(adminEntitlementsApi.includes("purchaseEntitlements") && adminEntitlementsApi.includes("effectiveEntitlements"), "server entitlement API must return paid and effective access separately");

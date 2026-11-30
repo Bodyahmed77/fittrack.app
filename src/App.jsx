@@ -13004,7 +13004,12 @@ export default function GymApp() {
       lastPlayStoreSyncAt = Date.now();
       try {
         const result = await billingRestore();
-        if (!cancelled && !result?.preview && !result?.unsupported) {
+        if (result?.error) {
+          // Allow the next foreground event to retry after a transient store
+          // failure instead of suppressing renewal recovery for 15 minutes.
+          lastPlayStoreSyncAt = Date.now() - PLAY_STORE_REVALIDATION_COOLDOWN_MS;
+          console.warn("[Entitlements] Play renewal query failed", result.error?.code || result.error?.message);
+        } else if (!cancelled && !result?.preview && !result?.unsupported) {
           const records = Array.isArray(result?.purchases) ? result.purchases : [];
           for (const record of records) {
             if (cancelled) break;

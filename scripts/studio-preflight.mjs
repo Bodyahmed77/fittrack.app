@@ -50,7 +50,9 @@ assert(adminDashboard.includes("Google Play entitlements"), "paid entitlement se
 assert(adminDashboard.includes("AI Reports"), "admin dashboard reports view missing");
 assert(adminDashboard.includes("Billing"), "admin dashboard billing view missing");
 assert(adminDashboard.includes("Audit"), "admin dashboard audit view missing");
-assert(adminDashboard.includes("purchaseActive"), "admin purchase status must account for expiry");
+assert(adminDashboard.includes('paid?.source === "supabase_entitlements"'), "admin purchase status must come from verified Supabase entitlements");
+assert(adminDashboard.includes("NOT VERIFIED"), "admin must distinguish unchecked purchase state from free state");
+assert(adminDashboard.includes("clearSupportEntitlements"), "admin support revocation action missing");
 assert(adminExpiryPatch.includes("const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();"), "admin support expiry patch is not fail-closed");
 assert(adminClient.includes("/functions/v1/admin-api"), "admin API client endpoint missing");
 assert(adminClient.includes("searchUsers"), "admin API client user-search method missing");

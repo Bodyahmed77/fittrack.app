@@ -15,6 +15,7 @@ const adminApi = read("supabase/functions/admin-api/index.ts");
 const adminEntitlementsApi = read("supabase/functions/admin-entitlements/index.ts");
 const verifyPurchase = read("supabase/functions/verify-purchase/index.ts");
 const entitlementOverlayPatch = read("scripts/patch-admin-entitlement-overlay.py");
+const productionFinal = read("scripts/patch-production-final.py");
 const adminDashboard = read("src/AdminDashboard.jsx");
 const adminClient = read("src/adminApi.js");
 const app = read("src/App.jsx");

@@ -149,7 +149,7 @@ new_setter = '''  const setVerifiedEntitlements = useCallback((payload) => {
       ...current,
       entitlements: mergeEntitlementSources(nextVerified, adminEntitlementsRef.current),
     }));
-  }, []);
+  }, []);'''
 
 matches = setter_pattern.findall(s)
 if len(matches) != 1:

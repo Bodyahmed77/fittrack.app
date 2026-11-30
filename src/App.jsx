@@ -10137,34 +10137,6 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
             </div>
           </div>
         )}
-        {(data.entitlements.trainingPro ||
-          data.entitlements.nutritionPro ||
-          data.entitlements.aiCoachPro) && (
-          <div style={{ textAlign: "center", margin: "28px 0 4px" }}>
-            <button
-              onClick={() =>
-                window.open(
-                  "https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit",
-                  "_blank",
-                  "noopener,noreferrer",
-                )
-              }
-              style={{
-                border: "none",
-                background: "transparent",
-                color: C.sub2,
-                fontSize: 11,
-                fontWeight: 500,
-                textDecoration: "none",
-                cursor: "pointer",
-                padding: 0,
-                opacity: 0.85,
-              }}
-            >
-              {ar ? "إلغاء الاشتراك" : "Cancel subscription"}
-            </button>
-          </div>
-        )}
         {true && (
           <div style={{ textAlign: "center", margin: "10px 0 24px" }}>
             <button
@@ -10190,7 +10162,7 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
                 ? "استرجاع الاشتراك"
                 : "Restore purchases"}
             </button>
-            <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", marginTop: 10, color: C.sub2, fontSize: 11, textDecoration: "underline", textUnderlineOffset: 3 }}>
+            <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 12, minHeight: 38, padding: "8px 12px", border: "1px solid rgba(255,255,255,.14)", borderRadius: 10, color: C.text, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>
               {ar ? "إدارة أو إلغاء الاشتراك من Google Play" : "Manage or cancel subscription on Google Play"}
             </a>
           </div>

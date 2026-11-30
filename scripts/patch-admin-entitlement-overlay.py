@@ -3,7 +3,7 @@ import re
 
 p = Path("src/App.jsx")
 s = p.read_text(encoding="utf-8")
-MARKER = "FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V1"
+MARKER = "FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2"
 
 
 def replace_once(text: str, old: str, new: str, label: str) -> str:
@@ -90,7 +90,7 @@ if "adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(parsed.admin
         1,
     )
 
-if "merged.entitlements = mergeEntitlementSources(merged.entitlements, adminEntitlementsRef.current);" not in s:
+if "merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.current || {}, adminEntitlementsRef.current);" not in s:
     if "        setDataRaw(merged);" not in s:
         raise SystemExit("admin-entitlement-overlay: snapshot commit anchor not found")
     s = s.replace(
@@ -99,42 +99,57 @@ if "merged.entitlements = mergeEntitlementSources(merged.entitlements, adminEnti
         1,
     )
 
+
+# Never persist client-calculated/effective entitlement flags to Firestore and
+# never promote ordinary profile state into the server-verified paid cache.
+s = replace_once(
+    s,
+    '''        ([key]) =>
+            key !== "customTrainingPlan" &&
+            key !== "customNutritionPlan",''',
+    '''        ([key]) =>
+            key !== "customTrainingPlan" &&
+            key !== "customNutritionPlan" &&
+            key !== "entitlements",''',
+    "prevent client entitlement persistence",
+)
+s = replace_once(
+    s,
+    "      verifiedEntitlementsRef.current = next.entitlements;",
+    "      // Paid entitlement state is updated only by server verification.",
+    "prevent profile writes from promoting paid access",
+)
+
+if "    verifiedEntitlementsRef.current = null;\\n    adminEntitlementsRef.current = null;\\n    setLoaded(false);" not in s:
+    s = replace_once(
+        s,
+        "    setLoaded(false);\\n    setSaveError(null);",
+        "    verifiedEntitlementsRef.current = null;\\n    adminEntitlementsRef.current = null;\\n    setLoaded(false);\\n    setSaveError(null);",
+        "reset entitlement sources when switching users",
+    )
+
 # Replace the entire verified-entitlement callback rather than matching a fragile
 # historical body. Keep the existing API contract and preserve support grants.
 setter_pattern = re.compile(
     r'  const setVerifiedEntitlements = useCallback\(\(entitlements\) => \{[\s\S]*?\n  \}, \[\]\);',
 )
-new_setter = '''  const setVerifiedEntitlements = useCallback((entitlements) => {
-    const fs = firestoreEntitlementsRef.current || {};
-    if (!entitlements) {
-      verifiedEntitlementsRef.current = null;
-      setDataRaw((current) => ({
-        ...current,
-        entitlements: mergeEntitlementSources(fs, adminEntitlementsRef.current),
-      }));
-      return;
+new_setter = '''  const setVerifiedEntitlements = useCallback((payload) => {
+    const purchase = payload?.purchaseEntitlements || payload || {};
+    if (payload?.adminEntitlements) {
+      adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(payload.adminEntitlements);
     }
-    const previous = verifiedEntitlementsRef.current || {};
     const nextVerified = {
-      nutritionPro: entitlements.nutritionPro === undefined ? !!previous.nutritionPro : !!entitlements.nutritionPro,
-      trainingPro: entitlements.trainingPro === undefined ? !!previous.trainingPro : !!entitlements.trainingPro,
-      aiCoachPro: entitlements.aiCoachPro === undefined ? !!previous.aiCoachPro : !!entitlements.aiCoachPro,
-      proExpiresAt: entitlements.proExpiresAt ?? previous.proExpiresAt ?? null,
+      trainingPro: purchase.trainingPro === true,
+      nutritionPro: purchase.nutritionPro === true,
+      aiCoachPro: purchase.aiCoachPro === true,
+      proExpiresAt: purchase.proExpiresAt || null,
     };
     verifiedEntitlementsRef.current = nextVerified;
     setDataRaw((current) => ({
       ...current,
-      entitlements: mergeEntitlementSources(
-        {
-          trainingPro: !!(fs.trainingPro || nextVerified.trainingPro),
-          nutritionPro: !!(fs.nutritionPro || nextVerified.nutritionPro),
-          aiCoachPro: !!(fs.aiCoachPro || nextVerified.aiCoachPro),
-          proExpiresAt: nextVerified.proExpiresAt || fs.proExpiresAt || null,
-        },
-        adminEntitlementsRef.current,
-      ),
+      entitlements: mergeEntitlementSources(nextVerified, adminEntitlementsRef.current),
     }));
-  }, []);'''
+  }, []);
 
 matches = setter_pattern.findall(s)
 if len(matches) != 1:

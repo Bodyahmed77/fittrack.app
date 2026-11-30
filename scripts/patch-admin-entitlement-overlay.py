@@ -106,14 +106,18 @@ persist_filter = '''        ([key]) =>
             key !== "customTrainingPlan" &&
             key !== "customNutritionPlan" &&
             key !== "entitlements" &&
-            key !== "googlePlayEntitlements",'''
+            key !== "googlePlayEntitlements" &&
+            key !== "adminEntitlements",'''
 persist_filter_after_production = '''        ([key]) =>
             key !== "customTrainingPlan" &&
             key !== "customNutritionPlan" &&
             key !== "entitlements",'''
 persist_filter_legacy = '''        ([key]) =>
             key !== "customTrainingPlan" &&
-            key !== "customNutritionPlan",'''
+            key !== "customNutritionPlan" &&
+            key !== "entitlements" &&
+            key !== "googlePlayEntitlements" &&
+            key !== "adminEntitlements",'''
 if persist_filter not in s:
     if persist_filter_after_production in s:
         s = s.replace(persist_filter_after_production, persist_filter, 1)

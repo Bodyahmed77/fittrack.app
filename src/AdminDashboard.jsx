@@ -114,18 +114,22 @@ const PRODUCT_LABELS = {
 function normalizeSupportEntitlements(raw) {
   const value = raw && typeof raw === "object" ? raw : {};
   const expiry = value.proExpiresAt ? String(value.proExpiresAt).trim() : "";
-  const expiryMs = expiry ? Date.parse(`${expiry}T23:59:59.999Z`) : NaN;
-  const active = !expiry || !Number.isFinite(expiryMs) || expiryMs > Date.now();
+  const expiryMs = /^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)
+    ? Date.parse(`${expiry}T23:59:59.999Z`)
+    : Date.parse(expiry);
+  // Manual support grants always require an explicit, valid future expiry.
+  // Missing or malformed expiry must never grant access.
+  const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();
   return {
     trainingPro: active && value.trainingPro === true,
     nutritionPro: active && value.nutritionPro === true,
     aiCoachPro: active && value.aiCoachPro === true,
-    proExpiresAt: active && expiry ? expiry : null,
+    proExpiresAt: active ? expiry : null,
   };
 }
 
 function effectiveEntitlements(data) {
-  const paid = data?.entitlements || {};
+  const paid = data?.paidEntitlements || {};
   const support = normalizeSupportEntitlements(data?.adminEntitlements);
   return {
     trainingPro: !!paid.trainingPro || support.trainingPro,
@@ -240,13 +244,22 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
 
   const saveSupportEntitlements = async () => {
     if (!user) return;
+    const anyGrant = !!(support.trainingPro || support.nutritionPro || support.aiCoachPro);
+    const expiry = support.proExpiresAt ? String(support.proExpiresAt).trim() : "";
+    const expiryMs = /^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)
+      ? Date.parse(`${expiry}T23:59:59.999Z`)
+      : Date.parse(expiry);
+    if (anyGrant && (!expiry || !Number.isFinite(expiryMs) || expiryMs <= Date.now())) {
+      showToast(ar ? "حدد تاريخ انتهاء صالحًا في المستقبل قبل منح الصلاحية" : "Choose a valid future expiry before granting support access");
+      return;
+    }
     setSaving(true);
     try {
       const next = await adminApi.updateUserEntitlements(user.uid, {
         trainingPro: !!support.trainingPro,
         nutritionPro: !!support.nutritionPro,
         aiCoachPro: !!support.aiCoachPro,
-        proExpiresAt: support.proExpiresAt || null,
+        proExpiresAt: anyGrant ? expiry : null,
       });
       const normalized = normalizeSupportEntitlements(next);
       setSupport(normalized);
@@ -259,6 +272,32 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
     } catch (err) {
       console.error(err);
       showToast(ar ? "فشل تحديث صلاحيات الدعم" : "Support entitlement update failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const clearSupportEntitlements = async () => {
+    if (!user) return;
+    setSaving(true);
+    try {
+      const next = await adminApi.updateUserEntitlements(user.uid, {
+        trainingPro: false,
+        nutritionPro: false,
+        aiCoachPro: false,
+        proExpiresAt: null,
+      });
+      const normalized = normalizeSupportEntitlements(next);
+      setSupport(normalized);
+      setUser((current) => ({
+        ...current,
+        data: { ...current.data, adminEntitlements: normalized },
+      }));
+      showToast(ar ? "تم إلغاء صلاحيات الدعم فورًا" : "Support access revoked");
+      await load();
+    } catch (err) {
+      console.error(err);
+      showToast(ar ? "فشل إلغاء صلاحيات الدعم" : "Support access revocation failed");
     } finally {
       setSaving(false);
     }
@@ -297,7 +336,8 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
   };
 
   const supportExpiry = support.proExpiresAt || "";
-  const purchased = user?.data?.entitlements || {};
+  const paid = user?.data?.paidEntitlements || null;
+  const paidStatusChecked = paid?.source === "supabase_entitlements" && !!paid?.checkedAt;
   const effective = useMemo(() => effectiveEntitlements(user?.data), [user]);
   const stats = overview?.stats || {};
   const tabs = [
@@ -487,7 +527,7 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 12 }}>
                     {PRODUCT_KEYS.map((key) => (
                       <span key={key} style={{ border: "1px solid rgba(128,128,128,.2)", borderRadius: 999, padding: "6px 9px", fontSize: 10.5 }}>
-                        {PRODUCT_LABELS[key][ar ? "ar" : "en"]}: {effective[key] ? "ACTIVE" : "OFF"}
+                        {PRODUCT_LABELS[key][ar ? "ar" : "en"]}: {effective[key] ? "ACTIVE" : paidStatusChecked ? "OFF" : "NOT VERIFIED"}
                       </span>
                     ))}
                   </div>
@@ -503,14 +543,21 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
                   </div>
                   <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
                     {PRODUCT_KEYS.map((key) => (
-                      <div key={key} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
+                      <div key={key} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, fontSize: 12.5 }}>
                         <span>{PRODUCT_LABELS[key][ar ? "ar" : "en"]}</span>
-                        <b>{purchased[key] ? "ACTIVE" : "OFF"}</b>
+                        <b>{paidStatusChecked ? (paid[key] ? "ACTIVE" : (paid.stateByProduct?.[key]?.toUpperCase() || "OFF")) : "NOT VERIFIED"}</b>
+                        <span style={{ gridColumn: "1 / -1", fontSize: 10.5, opacity: 0.52 }}>
+                          {ar ? "الانتهاء" : "Expiry"}: {paid?.expiresAtByProduct?.[key] ? dateOnlyText(paid.expiresAtByProduct[key]) : "—"}
+                        </span>
                       </div>
                     ))}
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, opacity: 0.58 }}>
-                      <span>{ar ? "انتهاء الاشتراك" : "Subscription expiry"}</span>
-                      <span>{purchased.proExpiresAt ? dateOnlyText(purchased.proExpiresAt) : "—"}</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 10.5, opacity: 0.58 }}>
+                      <span>{ar ? "مصدر التحقق" : "Verification source"}</span>
+                      <span>{paidStatusChecked ? "Supabase · verify-purchase" : "Not checked"}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 10.5, opacity: 0.58 }}>
+                      <span>{ar ? "آخر تحقق" : "Last checked"}</span>
+                      <span>{paid?.checkedAt ? dateText(paid.checkedAt) : "—"}</span>
                     </div>
                   </div>
                 </Card>
@@ -548,10 +595,10 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
                       <Btn
                         tone="danger"
                         disabled={saving}
-                        onClick={() => setSupport({ trainingPro: false, nutritionPro: false, aiCoachPro: false, proExpiresAt: null })}
+                        onClick={clearSupportEntitlements}
                       >
                         <XCircle size={15} />
-                        {ar ? "تجهيز للإلغاء" : "Clear support"}
+                        {ar ? "إلغاء صلاحيات الدعم فورًا" : "Revoke support access"}
                       </Btn>
                     </div>
                   </div>

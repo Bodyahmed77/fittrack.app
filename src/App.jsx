@@ -12011,12 +12011,14 @@ function DeleteAccountScreen({
         await reauthenticateWithGoogleFlow(firebaseUser);
       }
 
-      // Delete the application document only after recent authentication
-      // succeeds, so a failed account deletion does not orphan user data.
+      // Clean owner-scoped Firestore notifications before the irreversible
+      // server-side data purge. If Firestore cleanup fails, Supabase data stays
+      // intact and the user can retry the deletion safely.
+      if (firebaseUser?.uid) {
+        await deleteUserFirestoreNotifications(firebaseUser.uid);
+      }
       await deleteAccountServerData();
       if (firebaseUser?.uid) {
-        // Remove Firestore subcollection documents before deleting the parent.
-        await deleteUserFirestoreNotifications(firebaseUser.uid);
         await deleteDoc(doc(db, "users", firebaseUser.uid));
       }
       if (firebaseUser) {

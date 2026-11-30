@@ -10184,9 +10184,10 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
                 ? "استرجاع الاشتراك"
                 : "Restore purchases"}
             </button>
-            <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 12, minHeight: 38, padding: "8px 12px", border: "1px solid rgba(255,255,255,.14)", borderRadius: 10, color: C.text, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>
+            {(data.googlePlayEntitlements?.trainingPro || data.googlePlayEntitlements?.nutritionPro || data.googlePlayEntitlements?.aiCoachPro) && (\n              <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 12, minHeight: 38, padding: "8px 12px", border: "1px solid rgba(255,255,255,.14)", borderRadius: 10, color: C.text, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>
               {ar ? "إدارة أو إلغاء الاشتراك من Google Play" : "Manage or cancel subscription on Google Play"}
-            </a>
+              </a>
+            )}
           </div>
         )}
       </div>
@@ -12348,9 +12349,9 @@ function SettingsScreen({ data, setData, back, go, showToast }) {
               style={{ flex: 1, color: C.text, fontSize: 14, fontWeight: 600 }}
             >
               {pro
-                ? ar
-                  ? "إدارة الاشتراك"
-                  : "Manage Subscription"
+                ? (data.googlePlayEntitlements?.trainingPro || data.googlePlayEntitlements?.nutritionPro || data.googlePlayEntitlements?.aiCoachPro)
+                  ? ar ? "إدارة الاشتراك" : "Manage Subscription"
+                  : ar ? "صلاحيات Pro" : "Pro Access"
                 : ar
                 ? "خطط البرو"
                 : "View Pro Plans"}

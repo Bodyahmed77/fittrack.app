@@ -12951,7 +12951,10 @@ export default function GymApp() {
         setVerifiedEntitlements(updatedSnapshot);
         // Keep the next local expiry armed even when the server is offline.
         scheduleAtNextExpiry(updatedSnapshot);
-        refresh();
+        // Google Play may have renewed this token while the app was backgrounded.
+        // Re-query the store and re-verify the token at expiry instead of only
+        // re-reading a ledger that may still contain the previous billing period.
+        void syncPlayStoreAndRefresh(true);
       }, delay);
     };
 
@@ -12987,15 +12990,54 @@ export default function GymApp() {
       }
     };
 
+    /* FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1 */
+    const PLAY_STORE_REVALIDATION_COOLDOWN_MS = 15 * 60 * 1000;
+    // The sibling login effect performs an initial restore. Avoid immediately
+    // issuing a duplicate BillingClient query from this lifecycle effect.
+    let lastPlayStoreSyncAt = Date.now();
+    let playStoreSyncInFlight = false;
+    const syncPlayStoreAndRefresh = async (force = false) => {
+      if (cancelled || playStoreSyncInFlight) return;
+      if (!force && Date.now() - lastPlayStoreSyncAt < PLAY_STORE_REVALIDATION_COOLDOWN_MS) return;
+
+      playStoreSyncInFlight = true;
+      lastPlayStoreSyncAt = Date.now();
+      try {
+        const result = await billingRestore();
+        if (!cancelled && !result?.preview && !result?.unsupported) {
+          const records = Array.isArray(result?.purchases) ? result.purchases : [];
+          for (const record of records) {
+            if (cancelled) break;
+            try {
+              await registerServerEntitlement(
+                record.productId,
+                record.productId,
+                record.result || record,
+              );
+            } catch (error) {
+              console.warn("[Entitlements] Play renewal revalidation failed", record?.productId, error?.code || error?.message);
+            }
+          }
+        }
+      } catch (error) {
+        console.warn("[Entitlements] Play store revalidation unavailable", error?.code || error?.message);
+      } finally {
+        playStoreSyncInFlight = false;
+        if (!cancelled) refresh();
+      }
+    };
+
     const onRefresh = () => {
       refresh();
     };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") onRefresh();
+    const onForeground = () => {
+      if (document.visibilityState === "hidden") return;
+      onRefresh();
+      void syncPlayStoreAndRefresh(false);
     };
     window.addEventListener("fiftyfit-refresh-entitlements", onRefresh);
-    window.addEventListener("focus", onRefresh);
-    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onForeground);
+    document.addEventListener("visibilitychange", onForeground);
     refresh();
 
     return () => {
@@ -13003,8 +13045,8 @@ export default function GymApp() {
       if (nextRefreshTimer !== null) window.clearTimeout(nextRefreshTimer);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       window.removeEventListener("fiftyfit-refresh-entitlements", onRefresh);
-      window.removeEventListener("focus", onRefresh);
-      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onForeground);
+      document.removeEventListener("visibilitychange", onForeground);
     };
   }, [firebaseUser, loaded, setVerifiedEntitlements]);
 

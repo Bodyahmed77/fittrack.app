@@ -126,13 +126,19 @@ if re.search(r"verifiedEntitlementsRef\.current\s*=\s*(?:next|data)\.entitlement
     raise SystemExit("profile entitlement state must never populate the server-verified cache")
 
 
-if "    verifiedEntitlementsRef.current = null;\\n    adminEntitlementsRef.current = null;\\n    setLoaded(false);" not in s:
-    s = replace_once(
+# Clear both sources in the actual signed-out / UID-reset branch.
+uid_reset = re.compile(
+    r"(if\s*\(!uid\)\s*\{[\s\S]*?verifiedEntitlementsRef\.current\s*=\s*null;)"
+)
+if "adminEntitlementsRef.current = null;" not in s:
+    s, reset_count = uid_reset.subn(
+        r"\1\n      adminEntitlementsRef.current = null;",
         s,
-        "    setLoaded(false);\\n    setSaveError(null);",
-        "    verifiedEntitlementsRef.current = null;\\n    adminEntitlementsRef.current = null;\\n    setLoaded(false);\\n    setSaveError(null);",
-        "reset entitlement sources when switching users",
+        count=1,
     )
+    if reset_count != 1:
+        raise SystemExit("admin-entitlement-overlay: could not locate the UID reset branch")
+
 
 # Replace the entire verified-entitlement callback rather than matching a fragile
 # historical body. Keep the existing API contract and preserve support grants.

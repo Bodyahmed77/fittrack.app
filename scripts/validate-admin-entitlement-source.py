@@ -5,6 +5,7 @@ api = (ROOT / "supabase/functions/admin-api/index.ts").read_text(encoding="utf-8
 client = (ROOT / "src/adminApi.js").read_text(encoding="utf-8")
 dashboard = (ROOT / "src/AdminDashboard.jsx").read_text(encoding="utf-8")
 overlay = (ROOT / "scripts/patch-admin-entitlement-overlay.py").read_text(encoding="utf-8")
+production_patch = (ROOT / "scripts/patch-production-final.py").read_text(encoding="utf-8")
 public_admin = (ROOT / "admin/command-center-v3.js").read_text(encoding="utf-8")
 
 checks = {
@@ -24,6 +25,9 @@ checks = {
     "support grants require a valid future expiry": 'anyGrant && (!expiry || !Number.isFinite(expiryMs) || expiryMs <= Date.now())' in dashboard,
     "admin can persist support revocation": 'const clearSupportEntitlements = async () =>' in dashboard and 'onClick={clearSupportEntitlements}' in dashboard,
     "app support overlay fails closed": 'if (!proExpiresAt || !Number.isFinite(expiryMs) || expiryMs <= Date.now())' in overlay,
+    "app support grants expire while the session remains open": "adminEntitlementTimerRef" in overlay and "scheduleAdminEntitlementExpiry" in overlay and "adminSupportExpiryMillis" in overlay,
+    "support expiry recomputes from paid sources, not prior merged state": "const verified = verifiedEntitlementsRef.current || {};" in overlay and "entitlements: mergeEntitlementSources(base, normalized)" in overlay,
+    "client saves never overwrite support or paid entitlements": 'key !== "entitlements"' in production_patch and 'key !== "adminEntitlements"' in production_patch,
     "public admin uses verified paid plus support access": 'data.paidEntitlements || {}' in public_admin and 'validSupport(data.adminEntitlements)' in public_admin,
 }
 failed = [name for name, passed in checks.items() if not passed]

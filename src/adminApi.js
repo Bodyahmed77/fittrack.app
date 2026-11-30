@@ -67,26 +67,37 @@ export const adminApi = {
   reports: (status = "", limit = 50) => request("reports_list", { status, limit }),
   billing: (limit = 50) => request("billing_recent", { limit }),
   audit: (limit = 50) => request("audit_recent", { limit }),
-  updateReport: (reportId, status) => request("report_update", { reportId, status }),
+  updateReport: (reportId, status) => request("report_update", { id: reportId, reportId, status }),
   updateUserAccount: (targetUid, name, phone) =>
     request("user_account_update", { targetUid, name, phone }),
-  updateUserPro: (targetUid, enabled) =>
-    request("user_pro_update", {
-      targetUid,
+  updateUserPro: (targetUid, enabled) => {
+    const changes = {
       trainingPro: !!enabled,
       nutritionPro: !!enabled,
       aiCoachPro: !!enabled,
-    }),
-  updateUserEntitlements: (targetUid, changes = {}) =>
-    request("user_pro_update", {
+      proExpiresAt: null,
+    };
+    return request("user_pro_update", {
       targetUid,
-      trainingPro: changes.trainingPro,
-      nutritionPro: changes.nutritionPro,
-      aiCoachPro: changes.aiCoachPro,
-      proExpiresAt: changes.proExpiresAt,
-    }),
+      ...changes,
+      changes,
+    });
+  },
+  updateUserEntitlements: (targetUid, changes = {}) => {
+    const normalized = {
+      trainingPro: changes.trainingPro === true,
+      nutritionPro: changes.nutritionPro === true,
+      aiCoachPro: changes.aiCoachPro === true,
+      proExpiresAt: changes.proExpiresAt || null,
+    };
+    return request("user_pro_update", {
+      targetUid,
+      ...normalized,
+      changes: normalized,
+    });
+  },
   sendNotification: (targetUid, title, message) =>
-    request("send_notification", { targetUid, title, message }),
+    request("send_notification", { targetUid, title, message, body: message }),
 };
 
 export default adminApi;

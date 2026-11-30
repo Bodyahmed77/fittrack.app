@@ -51,7 +51,8 @@ function inactiveFlags() {
 }
 function normalizeSupportSource(fields: Record<string, unknown> | undefined) {
   const expiry = parseExpiry(firestoreString(fields?.proExpiresAt));
-  if (!expiry.valid || expiry.ms <= Date.now()) return inactiveFlags();
+  const active = expiry.valid && expiry.ms > Date.now();
+  if (!active) return inactiveFlags();
   return {
     trainingPro: firestoreBoolean(fields?.trainingPro),
     nutritionPro: firestoreBoolean(fields?.nutritionPro),

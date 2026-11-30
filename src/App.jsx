@@ -12966,64 +12966,39 @@ export default function GymApp() {
   useEffect(() => {
     if (!firebaseUser || !loaded) return undefined;
     let cancelled = false;
-    // On sign-in: query Play purchases, then server-verify each token.
-    // Never grant Pro from client-side purchase presence alone.
+    // Google Play restore supplies purchase tokens only. Server-side Supabase
+    // entitlements remain the sole source of Pro access flags.
     (async () => {
       try {
         const result = await billingRestore();
-        if (cancelled) return;
-        const records = result?.purchases || [];
-        if (!records.length) {
-          // An empty real Play query means there are no active purchases.
-          // Preview/unsupported results are not authoritative and must not wipe offline state.
-          if (result?.preview || result?.unsupported) return;
-          setVerifiedEntitlements({
-            trainingPro: false,
-            nutritionPro: false,
-            aiCoachPro: false,
-            proExpiresAt: null,
-          });
-          return;
-        }
-        const activated = {
-          trainingPro: false,
-          nutritionPro: false,
-          aiCoachPro: false,
-          proExpiresAt: null,
-        };
+        if (cancelled || result?.preview || result?.unsupported) return;
+        const records = Array.isArray(result?.purchases) ? result.purchases : [];
         for (const rec of records) {
+          if (cancelled) return;
           try {
             await registerServerEntitlement(
               rec.productId,
               rec.productId,
-              rec.result,
+              rec.result || rec,
             );
-            if (rec.planId === "training" || rec.planId === "both") {
-              activated.trainingPro = true;
-            }
-            if (rec.planId === "nutrition" || rec.planId === "both") {
-              activated.nutritionPro = true;
-            }
-            if (rec.planId === "ai") {
-              activated.aiCoachPro = true;
-            }
-          } catch (e) {
-            console.warn("login restore verify failed", rec?.productId, e?.code);
+          } catch (error) {
+            console.warn("login restore verification failed", rec?.productId, error?.code || error?.message);
           }
         }
-        if (cancelled) return;
-        if (activated.trainingPro || activated.nutritionPro || activated.aiCoachPro) {
-          setVerifiedEntitlements(activated);
+        // Even an empty store query causes a server refresh; it never directly
+        // clears paid access from client-side Billing state.
+        if (!cancelled) {
+          window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
         }
-      } catch (e) {
-        // Keep current local UI state; do not force-clear on restore failure.
-        console.warn("login billing restore failed", e);
+      } catch (error) {
+        // Keep the last server-verified state during a transient Play outage.
+        console.warn("login billing restore failed", error);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [firebaseUser, loaded, setVerifiedEntitlements]);
+  }, [firebaseUser, loaded]);
   const [phase, setPhase] = useState("splash");
   const [localLang, setLocalLang] = useState(readStoredLanguage);
   useEffect(() => {

@@ -7,6 +7,7 @@ dashboard = (ROOT / "src/AdminDashboard.jsx").read_text(encoding="utf-8")
 overlay = (ROOT / "scripts/patch-admin-entitlement-overlay.py").read_text(encoding="utf-8")
 production_patch = (ROOT / "scripts/patch-production-final.py").read_text(encoding="utf-8")
 public_admin = (ROOT / "admin/command-center-v3.js").read_text(encoding="utf-8")
+production_patch = (ROOT / "scripts/patch-production-final.py").read_text(encoding="utf-8")
 
 checks = {
     "paid entitlement query is server-side": '.from("entitlements")' in api and '.select("uid,product_key,purchase_state,expires_at")' in api,
@@ -29,6 +30,11 @@ checks = {
     "support expiry recomputes from paid sources, not prior merged state": "const verified = verifiedEntitlementsRef.current || {};" in overlay and "entitlements: mergeEntitlementSources(base, normalized)" in overlay,
     "client saves never overwrite support or paid entitlements": 'key !== "entitlements"' in production_patch and 'key !== "adminEntitlements"' in production_patch,
     "public admin uses verified paid plus support access": 'data.paidEntitlements || {}' in public_admin and 'validSupport(data.adminEntitlements)' in public_admin,
+    "public admin distinguishes unverified paid status": "Paid status not verified" in public_admin and 'f === "unverified"' in public_admin,
+    "public admin only labels verified free users as Free": 'paidVerified(u) && !hasPro(u)' in public_admin,
+    "admin API returns 503 when verified purchase source is unavailable": 'unavailable?503:400' in api and 'admin_backend_unavailable' in api,
+    "client persistence excludes protected admin grants": 'key !== "adminEntitlements"' in production_patch,
+    "app support grants expire during active sessions": "scheduleAdminEntitlementExpiry" in overlay and "adminEntitlementTimerRef" in overlay,
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():

@@ -9750,16 +9750,14 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
         return;
       }
       if (purchaseRecords.length === 0 && !res?.preview) {
-        setVerifiedEntitlements({
-          trainingPro: false,
-          nutritionPro: false,
-          aiCoachPro: false,
-          proExpiresAt: null,
-        });
+        // The client store query is not allowed to write paid access flags.
+        // Re-read the authoritative server ledger and keep current access until
+        // that response is received.
+        window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
         showToast(
           ar
-            ? "مفيش اشتراكات سابقة نستردّها"
-            : "No active subscriptions to restore",
+            ? "مفيش عمليات شراء ظاهرة في المتجر؛ بنراجع حالة اشتراكك الآمنة"
+            : "No Play purchases were returned; refreshing verified subscription status",
         );
         return;
       }

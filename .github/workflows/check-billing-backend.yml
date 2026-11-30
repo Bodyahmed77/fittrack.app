@@ -22,6 +22,7 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=fiftyfit-billing-health")
           TOKEN=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])' <<< "$RESPONSE")
           test -n "$TOKEN"
+          echo "::add-mask::$TOKEN"
           echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
 
       - name: Check Google Play billing backend health

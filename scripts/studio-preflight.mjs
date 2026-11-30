@@ -55,7 +55,8 @@ assert(adminDashboard.includes("Billing"), "admin dashboard billing view missing
 assert(adminDashboard.includes("Audit"), "admin dashboard audit view missing");
 assert(adminDashboard.includes("googlePlayEntitlements"), "admin dashboard must use server-enriched Google Play purchase state");
 assert(adminDashboard.includes("purchaseItemForKey"), "admin dashboard purchase history/status detail missing");
-assert(adminDashboard.includes("future expiry date before granting access"), "admin support grants must require explicit future expiry");\nassert(adminDashboard.includes("Date.parse(expiry)"), "admin support expiry must accept validated timestamps");
+assert(adminDashboard.includes("future expiry date before granting access"), "admin support grants must require explicit future expiry");
+assert(adminDashboard.includes("Date.parse(expiry)"), "admin support expiry must accept validated timestamps");
 assert(adminExpiryPatch.includes("const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();"), "admin support expiry patch must assert strict expiry semantics");
 assert(adminExpiryPatch.includes("purchaseItemForKey"), "admin expiry gate must validate canonical purchase details");
 assert(adminClient.includes("/functions/v1/admin-api"), "admin API client endpoint missing");

@@ -209,7 +209,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE='https://zemqiedqcujevyewfpld.supabase.co/functions/v1'
-          for FUNCTION in admin-api admin-entitlements verify-purchase ai-coach delete-account; do
+          for FUNCTION in admin-api admin-entitlements verify-purchase ai-coach delete-account admin-billing-feed; do
             BODY_FILE="$RUNNER_TEMP/edge-${FUNCTION}.json"
             STATUS=$(curl --silent --show-error --max-time 20 --output "$BODY_FILE" --write-out '%{http_code}' \
               --request POST "$BASE/$FUNCTION" \
@@ -222,6 +222,16 @@ jobs:
             fi
             echo "$FUNCTION unauthenticated request correctly rejected (HTTP 401)"
           done
+
+          BILLING_HEALTH_BODY="$RUNNER_TEMP/edge-billing-health.json"
+          BILLING_HEALTH_STATUS=$(curl --silent --show-error --max-time 20 --output "$BILLING_HEALTH_BODY" --write-out '%{http_code}' \
+            --request GET "$BASE/billing-health")
+          if [ "$BILLING_HEALTH_STATUS" != "401" ]; then
+            echo "Expected unauthenticated billing-health to return HTTP 401; received $BILLING_HEALTH_STATUS"
+            cat "$BILLING_HEALTH_BODY"
+            exit 1
+          fi
+          echo 'billing-health unauthenticated request correctly rejected (HTTP 401)'
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high

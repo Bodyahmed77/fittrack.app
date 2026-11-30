@@ -96,3 +96,70 @@ FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE
 ON FUNCTION public.claim_and_grant_entitlements(text, text, text[], timestamp with time zone)
 TO service_role;
+
+
+-- The legacy single-product RPC is also privileged and writes to the same
+-- ledger. Keep it safe for any older server-side caller that still uses it.
+CREATE OR REPLACE FUNCTION public.set_entitlement(
+  p_uid text,
+  p_product_key text,
+  p_activate boolean,
+  p_purchase_token text DEFAULT NULL::text,
+  p_expires_at timestamp with time zone DEFAULT NULL::timestamp with time zone
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF p_uid IS NULL OR length(trim(p_uid)) = 0 THEN
+    RAISE EXCEPTION 'p_uid required';
+  END IF;
+
+  IF p_product_key IS NULL
+     OR (p_product_key <> 'ai_coach_pro'
+         AND p_product_key <> 'training_pro'
+         AND p_product_key <> 'nutrition_pro') THEN
+    RAISE EXCEPTION 'unknown product_key';
+  END IF;
+
+  IF p_activate IS NULL THEN
+    RAISE EXCEPTION 'p_activate required';
+  END IF;
+
+  IF p_activate THEN
+    IF p_expires_at IS NULL OR p_expires_at <= now() THEN
+      RAISE EXCEPTION 'p_expires_at must be in the future'
+        USING ERRCODE = '22023';
+    END IF;
+
+    INSERT INTO public.entitlements AS e
+      (uid, product_key, purchase_token, purchase_state, expires_at, updated_at)
+    VALUES
+      (p_uid, p_product_key, p_purchase_token, 'active', p_expires_at, now())
+    ON CONFLICT (uid, product_key)
+    DO UPDATE SET
+      purchase_state = 'active',
+      purchase_token = coalesce(EXCLUDED.purchase_token, e.purchase_token),
+      expires_at = EXCLUDED.expires_at,
+      updated_at = now();
+  ELSE
+    UPDATE public.entitlements
+       SET purchase_state = 'cancelled',
+           updated_at = now()
+     WHERE uid = p_uid
+       AND product_key = p_product_key;
+  END IF;
+
+  RETURN jsonb_build_object('ok', true);
+END;
+$function$;
+
+REVOKE ALL PRIVILEGES
+ON FUNCTION public.set_entitlement(text, text, boolean, text, timestamp with time zone)
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE
+ON FUNCTION public.set_entitlement(text, text, boolean, text, timestamp with time zone)
+TO service_role;

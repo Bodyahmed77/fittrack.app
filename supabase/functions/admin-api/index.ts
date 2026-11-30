@@ -121,7 +121,7 @@ async function notify(token: string, uid: string, title: string, body: string) {
 function parseExpiry(value: unknown) { const raw = value == null ? "" : String(value).trim(); if (!raw) return { raw: null as string | null, valid: false, ms: NaN }; const ms = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(`${raw}T23:59:59.999Z`) : Date.parse(raw); return { raw, valid: Number.isFinite(ms), ms }; }
 function activeExpiry(value: unknown) { const p = parseExpiry(value); return p.valid && p.ms > Date.now(); }
 
-async function countRows(table: string, fn?: (q: any) => any) { let q = sb.from(table).select("id", { count: "exact", head: true }); if (fn) q = fn(q); const { count, error } = await q; if (error) throw error; return Number(count || 0); }
+async function countRows(table: string, fn?: (q: any) => any) { let q = sb.from(table).select("*", { count: "exact", head: true }); if (fn) q = fn(q); const { count, error } = await q; if (error) throw error; return Number(count || 0); }
 async function overview() {
   const now = new Date().toISOString();
   const since24 = new Date(Date.now() - 86400000).toISOString();

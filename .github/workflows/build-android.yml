@@ -239,6 +239,40 @@ jobs:
           print('Release artifact integrity passed')
           PY
 
+      - name: Inspect signed AAB manifest and upload certificate
+        run: |
+          set -euo pipefail
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
+            'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' \
+            -o "$BUNDLETOOL"
+          java -jar "$BUNDLETOOL" dump manifest \
+            --bundle=release-artifacts/fifty-fit-release.aab \
+            --module=base > release-artifacts/ANDROID_MANIFEST.xml
+
+          grep -q 'package="com.bodyahmed77.fiftyfit"' release-artifacts/ANDROID_MANIFEST.xml
+          grep -q 'android:targetSdkVersion="36"' release-artifacts/ANDROID_MANIFEST.xml
+          grep -q 'android:name="android.hardware.touchscreen" android:required="false"' release-artifacts/ANDROID_MANIFEST.xml
+          grep -q 'android:name="android.hardware.faketouch" android:required="false"' release-artifacts/ANDROID_MANIFEST.xml
+          grep -q 'android:name="android.software.leanback" android:required="false"' release-artifacts/ANDROID_MANIFEST.xml
+
+          jarsigner -verify -verbose -certs release-artifacts/fifty-fit-release.aab \
+            > release-artifacts/AAB_SIGNATURE.txt 2>&1
+          grep -q 'jar verified.' release-artifacts/AAB_SIGNATURE.txt
+
+          keytool -printcert -jarfile release-artifacts/fifty-fit-release.aab \
+            > release-artifacts/AAB_UPLOAD_CERTIFICATE.txt
+          grep -qi 'C6:2C:4D:0C:0A:E9:64:62:08:87:E4:64:83:5D:E5:19:68:42:13:1B' \
+            release-artifacts/AAB_UPLOAD_CERTIFICATE.txt
+
+          (
+            cd release-artifacts
+            sha256sum ANDROID_MANIFEST.xml AAB_SIGNATURE.txt AAB_UPLOAD_CERTIFICATE.txt \
+              fifty-fit-release.aab fifty-fit-release.apk > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          echo 'Signed AAB manifest, package identity, API target, device features, upload certificate, and checksums passed.'
+
       - name: Upload verified release artifacts
         uses: actions/upload-artifact@v4
         with:

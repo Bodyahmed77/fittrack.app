@@ -12892,6 +12892,9 @@ export default function GymApp() {
       const delay = Math.max(1000, Math.min(nextExpiry - now + 1500, 2147480000));
       nextRefreshTimer = window.setTimeout(() => {
         nextRefreshTimer = null;
+        // Re-evaluate the server-provided item expiries locally first, so an
+        // expired product is closed even when the refresh request is offline.
+        setVerifiedEntitlements(snapshot);
         refresh();
       }, delay);
     };

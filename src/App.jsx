@@ -225,7 +225,7 @@ import {
   generateCoachReply,
 } from "./aiCoach";
 import { APP_INFO, PRIVACY_POLICY_SECTIONS, TERMS_SECTIONS } from "./privacy";
-import { deleteAccountServerData } from "./deleteAccount";
+import { deleteAccountServerData, deleteUserFirestoreNotifications } from "./deleteAccount";
 
 const TikTokWebView = registerPlugin("TikTokWebView");
 
@@ -12015,6 +12015,8 @@ function DeleteAccountScreen({
       // succeeds, so a failed account deletion does not orphan user data.
       await deleteAccountServerData();
       if (firebaseUser?.uid) {
+        // Remove Firestore subcollection documents before deleting the parent.
+        await deleteUserFirestoreNotifications(firebaseUser.uid);
         await deleteDoc(doc(db, "users", firebaseUser.uid));
       }
       if (firebaseUser) {

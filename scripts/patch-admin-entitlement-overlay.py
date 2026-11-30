@@ -95,7 +95,7 @@ if "merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.curren
         raise SystemExit("admin-entitlement-overlay: snapshot commit anchor not found")
     s = s.replace(
         "        setDataRaw(merged);",
-        "        merged.entitlements = mergeEntitlementSources(merged.entitlements, adminEntitlementsRef.current);\n        setDataRaw(merged);",
+        "        merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.current || {}, adminEntitlementsRef.current);\n        setDataRaw(merged);",
         1,
     )
 

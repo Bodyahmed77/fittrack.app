@@ -104,6 +104,10 @@ assert(
   "empty Play restore must refresh authoritative server entitlements without changing Pro locally",
 );
 assert(!app.includes("setVerifiedEntitlements({"), "client restore must not write or clear entitlement flags");
+assert(app.includes("const paidFlags = { trainingPro: false, nutritionPro: false, aiCoachPro: false };"), "expiry refresh must recompute paid access per product");
+assert(app.includes("isFutureExpiry(item?.expiresAt)"), "expiry refresh must close expired purchase rows locally");
+assert(app.includes("supportActive && support.trainingPro === true"), "expiry refresh must preserve independently valid support access");
+assert(app.includes("proExpiresAt: snapshot?.effectiveEntitlements?.proExpiresAt || null"), "expiry refresh must preserve the authoritative next overall expiry");
 assert(app.includes("fiftyfit-refresh-entitlements"), "purchase/restore must trigger authoritative entitlement refresh");
 assert(entitlementOverlayPatch.includes("FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2"), "app must use server-only paid entitlement overlay");
 assert(entitlementOverlayPatch.includes('key !== "entitlements"'), "client profile writes must not persist calculated entitlement flags");

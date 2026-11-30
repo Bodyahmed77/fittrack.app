@@ -38,6 +38,7 @@
   "overrides": {
     "capacitor-billing": {
       "@capacitor/core": "^7.6.8"
-    }
+    },
+    "@grpc/grpc-js": "1.14.7"
   }
 }

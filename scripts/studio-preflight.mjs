@@ -46,6 +46,9 @@ assert(adminApi.includes("admin_audit_log"), "admin API must produce an audit tr
 assert(adminApi.includes("user_pro_update"), "admin Pro management action missing");
 assert(adminApi.includes("send_notification"), "admin notification action missing");
 assert(adminApi.includes("function parseExpiry"), "admin expiry parser missing");
+assert(adminApi.includes("verified_entitlements_lookup_failed") && adminApi.includes("unavailable?503:400"), "verified purchase source failures must return HTTP 503, not a client error");
+assert(adminApi.includes("body.id||body.reportId"), "admin report updates must accept current and legacy ID field names");
+assert(adminApi.includes("body.body||body.message"), "admin notifications must accept current and legacy body field names");
 assert(adminApi.includes("effectiveEntitlements"), "admin API must enrich customers with paid + support entitlement sources");
 assert(adminApi.includes('.gt("expires_at", now)'), "admin paid customer metrics must require future expiry");
 assert(
@@ -115,6 +118,7 @@ assert(entitlementOverlayPatch.includes("FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2")
 assert(entitlementOverlayPatch.includes('key !== "entitlements"'), "client profile writes must not persist calculated entitlement flags");
 assert(entitlementOverlayPatch.includes("googlePlayEntitlements: nextVerified"), "paid Play source must be exposed separately from support access");
 assert(entitlementOverlayPatch.includes('key !== "googlePlayEntitlements"'), "verified Play source must not be persisted to the client profile");
+assert(entitlementOverlayPatch.includes('key !== "adminEntitlements"'), "admin support grants must never be persisted by ordinary client profile writes");
 assert(app.includes("data.googlePlayEntitlements?.trainingPro"), "Play subscription management must be gated by a verified purchase");
 assert(app.includes("package=com.bodyahmed77.fiftyfit"), "Google Play subscription management link must use the production package ID");
 assert(!app.includes("package=com.fittrack.app"), "Google Play subscription management still targets the retired package ID");

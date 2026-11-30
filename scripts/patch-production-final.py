@@ -185,12 +185,13 @@ def patch(s):
       }));
       return;
     }
+    const effective = entitlements?.effectiveEntitlements || entitlements;
     const previous = verifiedEntitlementsRef.current || {};
     const nextVerified = {
-      nutritionPro: entitlements.nutritionPro === undefined ? !!previous.nutritionPro : !!entitlements.nutritionPro,
-      trainingPro: entitlements.trainingPro === undefined ? !!previous.trainingPro : !!entitlements.trainingPro,
-      aiCoachPro: entitlements.aiCoachPro === undefined ? !!previous.aiCoachPro : !!entitlements.aiCoachPro,
-      proExpiresAt: entitlements.proExpiresAt ?? previous.proExpiresAt ?? null,
+      nutritionPro: effective.nutritionPro === undefined ? !!previous.nutritionPro : !!effective.nutritionPro,
+      trainingPro: effective.trainingPro === undefined ? !!previous.trainingPro : !!effective.trainingPro,
+      aiCoachPro: effective.aiCoachPro === undefined ? !!previous.aiCoachPro : !!effective.aiCoachPro,
+      proExpiresAt: effective.proExpiresAt ?? previous.proExpiresAt ?? null,
     };
     verifiedEntitlementsRef.current = nextVerified;
     const fs = firestoreEntitlementsRef.current || {};

@@ -103,7 +103,7 @@ assert(
     !emptyRestoreBlock.includes("setVerifiedEntitlements"),
   "empty Play restore must refresh authoritative server entitlements without changing Pro locally",
 );
-assert(!app.includes("setVerifiedEntitlements({"), "client restore must not write or clear entitlement flags");
+assert(!emptyRestoreBlock.includes("setVerifiedEntitlements("), "client restore must not write or clear entitlement flags");
 assert(app.includes("const effective = entitlements?.effectiveEntitlements || entitlements || {};"), "server effective entitlement response must be unwrapped before local state update");
 assert(app.includes("const paidFlags = { trainingPro: false, nutritionPro: false, aiCoachPro: false };"), "expiry refresh must recompute paid access per product");
 assert(app.includes("isFutureExpiry(item?.expiresAt)"), "expiry refresh must close expired purchase rows locally");

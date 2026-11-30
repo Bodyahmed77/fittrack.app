@@ -80,6 +80,9 @@ assert(!app.includes("setVerifiedEntitlements({"), "client restore must not writ
 assert(app.includes("fiftyfit-refresh-entitlements"), "purchase/restore must trigger authoritative entitlement refresh");
 assert(entitlementOverlayPatch.includes("FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2"), "app must use server-only paid entitlement overlay");
 assert(entitlementOverlayPatch.includes('key !== "entitlements"'), "client profile writes must not persist calculated entitlement flags");
+assert(entitlementOverlayPatch.includes("googlePlayEntitlements: nextVerified"), "paid Play source must be exposed separately from support access");
+assert(entitlementOverlayPatch.includes('key !== "googlePlayEntitlements"'), "verified Play source must not be persisted to the client profile");
+assert(app.includes("data.googlePlayEntitlements?.trainingPro"), "Play subscription management must be gated by a verified purchase");
 assert(app.includes("package=com.bodyahmed77.fiftyfit"), "Google Play subscription management link must use the production package ID");
 assert(!app.includes("package=com.fittrack.app"), "Google Play subscription management still targets the retired package ID");
 assert(main.includes("function StartupGate"), "startup gate is missing");

@@ -54,10 +54,12 @@ function requestId(req: Request) {
 }
 
 function hasPaidEntitlement(state: string, expiryTime: string | null): boolean {
-  if (ENTITLING_STATES.has(state)) return true;
-  if (state !== "SUBSCRIPTION_STATE_CANCELED" || !expiryTime) return false;
+  // Every subscription grant must have a real, future expiry. A missing or
+  // malformed line-item expiry is never treated as lifetime access.
+  if (!expiryTime) return false;
   const expiryMs = Date.parse(expiryTime);
-  return Number.isFinite(expiryMs) && expiryMs > Date.now();
+  if (!Number.isFinite(expiryMs) || expiryMs <= Date.now()) return false;
+  return ENTITLING_STATES.has(state) || state === "SUBSCRIPTION_STATE_CANCELED";
 }
 
 async function verifyFirebaseIdToken(idToken: string) {

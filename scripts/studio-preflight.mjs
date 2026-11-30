@@ -35,7 +35,7 @@ assert(health.includes('return json(200, { ok: true });'), "AI health public res
 
 assert(adminApi.includes("assertAdmin"), "admin API must enforce admin authorization");
 assert(adminApi.includes("ALLOWED_ORIGINS"), "admin API CORS must use an explicit allowlist");
-assert(adminApi.includes("firestoreSearchUserByEmail") || adminApi.includes("firestoreSearchEmail"), "admin API centralized user search missing");
+assert(adminApi.includes("firestoreSearchTerm"), "admin API centralized UID/email/phone search missing");
 assert(adminApi.includes("admin_audit_log"), "admin API must produce an audit trail");
 assert(adminApi.includes("user_pro_update"), "admin Pro management action missing");
 assert(adminApi.includes("send_notification"), "admin notification action missing");
@@ -43,9 +43,8 @@ assert(adminApi.includes("function parseExpiry"), "admin expiry parser missing")
 assert(adminApi.includes("effectiveEntitlements"), "admin API must enrich customers with paid + support entitlement sources");
 assert(adminApi.includes('.gt("expires_at", now)'), "admin paid customer metrics must require future expiry");
 assert(
-  adminApi.includes("return parsed.valid && parsed.ms > Date.now();") ||
-  (adminApi.includes("function activeExpiry") && adminApi.includes("p.valid && p.ms > Date.now();")),
-  "admin expiry must fail closed",
+  adminApi.includes("expiry.valid && expiry.ms > Date.now()"),
+  "admin support expiry must fail closed",
 );
 
 assert(adminDashboard.includes("Admin support entitlements"), "admin support entitlement view missing");

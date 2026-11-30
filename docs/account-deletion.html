@@ -11,8 +11,17 @@
 </head>
 <body>
   <h1>Fifty Fit — Account & Data Deletion</h1>
-  <p>This page lets you request deletion of your Fifty Fit account and associated app data if you no longer have the app installed.</p>
-  <p>Submit the request from the email address used for your Fifty Fit account. We may ask for additional information to verify account ownership before completing the deletion request. Google Play subscriptions are managed separately and must be cancelled through Google Play; deleting a Fifty Fit account does not automatically cancel a Google Play subscription.</p>
+  <p>This page lets you request deletion of your Fifty Fit account and associated app data if you no longer have the app installed. The request can be submitted without reinstalling the app.</p>
+
+  <h2>What we delete</h2>
+  <p>After verifying that you own the account, we delete the Fifty Fit Firebase Authentication account and Firestore profile, including the account's app notification records. We also delete the account-linked Fifty Fit records stored in Supabase, including subscription entitlement records, purchase-token ownership claims, AI Coach usage records, and AI Coach reports.</p>
+
+  <h2>What is not deleted by this request</h2>
+  <p>Google Play manages its own purchase, payment, refund, fraud-prevention, and legally required transaction records. Fifty Fit cannot delete Google's records. Deleting your Fifty Fit account also does not cancel a Google Play subscription. Cancel it separately in the Google Play subscriptions center: <a href="https://play.google.com/store/account/subscriptions?package=com.bodyahmed77.fiftyfit">Manage Google Play subscriptions</a>.</p>
+  <p>For details about the information Fifty Fit handles and how it is used, read the <a href="./privacy-policy.html">Fifty Fit Privacy Policy</a>.</p>
+
+  <h2>How to submit a request</h2>
+  <p>Submit the request from the email address used for your Fifty Fit account. We may ask for additional information to verify account ownership before completing the deletion request. The request form opens an email to Fifty Fit support; if that does not work, email us directly from your account email address.
 
   <form id="requestForm">
     <label for="email">Email used for your Fifty Fit account</label>

@@ -59,6 +59,9 @@ assert(
   billingHealth.includes("isTrustedGitHubActionsToken") &&
     billingHealth.includes("token.actions.githubusercontent.com/.well-known/jwks") &&
     billingHealth.includes('audience: "fiftyfit-billing-health"') &&
+    billingHealth.includes('String(payload.repository_id) === "1313547470"') &&
+    billingHealth.includes('String(payload.repository_owner_id) === "185298550"') &&
+    billingHealth.includes('payload.sub === "repo:Bodyahmed77@185298550/fittrack.app@1313547470:ref:refs/heads/main"') &&
     billingHealth.includes('payload.workflow_ref === "Bodyahmed77/fittrack.app/.github/workflows/check-billing-backend.yml@refs/heads/main"'),
   "billing-health must only allow the pinned main-branch GitHub Actions workflow as a non-Firebase caller",
 );

@@ -114,7 +114,7 @@ const PRODUCT_LABELS = {
 function normalizeSupportEntitlements(raw) {
   const value = raw && typeof raw === "object" ? raw : {};
   const expiry = value.proExpiresAt ? String(value.proExpiresAt).trim() : "";
-  const expiryMs = /^\d{4}-\\d{2}-\\d{2}$/.test(expiry)
+  const expiryMs = /^\d{4}-\d{2}-\d{2}$/.test(expiry)
     ? Date.parse(`${expiry}T23:59:59.999Z`)
     : Date.parse(expiry);
   // Manual support grants always require an explicit, valid future expiry.
@@ -246,7 +246,7 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
     if (!user) return;
     const anyGrant = !!(support.trainingPro || support.nutritionPro || support.aiCoachPro);
     const expiry = support.proExpiresAt ? String(support.proExpiresAt).trim() : "";
-    const expiryMs = /^\d{4}-\\d{2}-\\d{2}$/.test(expiry)
+    const expiryMs = /^\d{4}-\d{2}-\d{2}$/.test(expiry)
       ? Date.parse(`${expiry}T23:59:59.999Z`)
       : Date.parse(expiry);
     if (anyGrant && (!expiry || !Number.isFinite(expiryMs) || expiryMs <= Date.now())) {

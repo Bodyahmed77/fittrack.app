@@ -27,7 +27,7 @@ function normalizeAdminEntitlementOverlay(raw) {
   if (!proExpiresAt) {
     return { trainingPro: false, nutritionPro: false, aiCoachPro: false, proExpiresAt: null };
   }
-  const expiryMs = /^\d{4}-\d{2}-\d{2}$/.test(proExpiresAt)
+  const expiryMs = /^\\d{4}-\\d{2}-\\d{2}$/.test(proExpiresAt)
     ? Date.parse(`${proExpiresAt}T23:59:59.999Z`)
     : Date.parse(proExpiresAt);
   if (!Number.isFinite(expiryMs) || expiryMs <= Date.now()) {

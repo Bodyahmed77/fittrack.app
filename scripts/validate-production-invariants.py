@@ -22,6 +22,8 @@ production_final2 = read("scripts/patch-production-final-2.py")
 load_fallback = read("scripts/patch-load-fallback.py")
 admin_hardening = read("scripts/patch-admin-save-hardening.py")
 verify_purchase = read("supabase/functions/verify-purchase/index.ts")
+grant_migration = read("supabase/migrations/20261130071800_enforce_future_expiry_on_entitlement_grants.sql").lower()
+billing_health = read("supabase/functions/billing-health/index.ts")
 ai = read("src/aiCoach.js")
 ai_backend = read("supabase/functions/ai-coach/index.ts")
 
@@ -94,6 +96,25 @@ require("expiresAt" in verify_purchase,
         "server does not return/track subscription expiry")
 require("acknowledgementPending" in verify_purchase,
         "verified purchase does not remain successful when acknowledgement is pending")
+require("const matchingLineItem = lineItems.find" in verify_purchase
+        and "String(lineItem?.productId || \"\") === productId" in verify_purchase,
+        "Google Play expiry must be selected from the requested product line item")
+
+require("if p_expires_at is null or p_expires_at <= now()" in grant_migration
+        and "p_expires_at must be in the future" in grant_migration
+        and "expires_at = excluded.expires_at" in grant_migration,
+        "database entitlement grants must reject missing/expired expiry and never preserve a stale expiry")
+require("revoke all privileges on function public.claim_and_grant_entitlements" in grant_migration
+        and "from public, anon, authenticated" in grant_migration
+        and "grant execute on function public.claim_and_grant_entitlements" in grant_migration
+        and "to service_role" in grant_migration,
+        "entitlement grant RPC must remain service-role-only")
+require("fields?.entitlements?.mapValue?.fields" in ai_backend
+        and "isActiveExpiry(firestoreString(grant?.proExpiresAt))" in ai_backend,
+        "legacy AI support grants must require their own valid future expiry")
+require("FIFTYFIT_HEALTH_PROBE_SECRET" in billing_health
+        and 'return json(200, { ok: true });' in billing_health,
+        "billing health diagnostics must not disclose configuration to anonymous callers")
 
 require("timeZone" in ai, "AI client does not send timezone context")
 require(("dateInTimeZone(" in ai_backend) and ("localDate = dateInTimeZone(" in ai_backend),

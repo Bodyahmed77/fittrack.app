@@ -78,14 +78,6 @@ async function getAccessToken(key: ServiceAccountKey) {
 Deno.serve(async (req) => {
   if (req.method !== "GET") return json(405, { ok: false, error: "method_not_allowed" });
 
-  // Detailed billing diagnostics disclose whether the Play service account is
-  // configured and which Google APIs it can access. Keep the public response
-  // deliberately generic and require the same operator-only probe secret used
-  // by the AI health endpoint before returning diagnostic details.
-  const probeSecret = Deno.env.get("FIFTYFIT_HEALTH_PROBE_SECRET") || "";
-  const suppliedSecret = req.headers.get("x-fiftyfit-health-secret") || "";
-  if (!probeSecret || suppliedSecret !== probeSecret) return json(200, { ok: true });
-
   const parsed = parseServiceAccount();
   if (!parsed.ok) {
     return json(200, {

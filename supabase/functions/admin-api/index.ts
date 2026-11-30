@@ -122,7 +122,38 @@ function parseExpiry(value: unknown) { const raw = value == null ? "" : String(v
 function activeExpiry(value: unknown) { const p = parseExpiry(value); return p.valid && p.ms > Date.now(); }
 
 async function countRows(table: string, fn?: (q: any) => any) { let q = sb.from(table).select("id", { count: "exact", head: true }); if (fn) q = fn(q); const { count, error } = await q; if (error) throw error; return Number(count || 0); }
-async function overview() { const since24 = new Date(Date.now()-86400000).toISOString(); const since7 = new Date(Date.now()-7*86400000).toISOString(); const [openReports, activeEntitlements, billing24h, reports7d, audit7d] = await Promise.all([countRows("ai_reports", q=>q.eq("status","open")), countRows("entitlements", q=>q.eq("purchase_state","active")), countRows("billing_event_log", q=>q.gte("created_at",since24)), countRows("ai_reports", q=>q.gte("created_at",since7)), countRows("admin_audit_log", q=>q.gte("created_at",since7))]); const {data:usage,error:usageError}=await sb.from("ai_usage").select("count").eq("usage_date",new Date().toISOString().slice(0,10)); if(usageError)throw usageError; const aiMessagesToday=(usage||[]).reduce((s,r)=>s+Number(r.count||0),0); const {data:products,error:productError}=await sb.from("entitlements").select("product_key").eq("purchase_state","active"); if(productError)throw productError; const byProduct:Record<string,number>={}; for(const r of products||[])byProduct[r.product_key]=(byProduct[r.product_key]||0)+1; return {stats:{openReports,activeEntitlements,billing24h,aiMessagesToday,reports7d,audit7d},activeEntitlementsByProduct:byProduct,generatedAt:new Date().toISOString()}; }
+async function overview() {
+  const now = new Date().toISOString();
+  const since24 = new Date(Date.now() - 86400000).toISOString();
+  const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
+  const activePaid = (query: any) => query
+    .eq("purchase_state", "active")
+    .or(`expires_at.is.null,expires_at.gt.${now}`);
+  const [openReports, activeEntitlements, billing24h, reports7d, audit7d] = await Promise.all([
+    countRows("ai_reports", (q) => q.eq("status", "open")),
+    countRows("entitlements", activePaid),
+    countRows("billing_event_log", (q) => q.gte("created_at", since24)),
+    countRows("ai_reports", (q) => q.gte("created_at", since7)),
+    countRows("admin_audit_log", (q) => q.gte("created_at", since7)),
+  ]);
+  const { data: usage, error: usageError } = await sb
+    .from("ai_usage")
+    .select("count")
+    .eq("usage_date", new Date().toISOString().slice(0, 10));
+  if (usageError) throw usageError;
+  const aiMessagesToday = (usage || []).reduce((sum, row) => sum + Number(row.count || 0), 0);
+  const { data: products, error: productError } = await activePaid(
+    sb.from("entitlements").select("product_key"),
+  );
+  if (productError) throw productError;
+  const byProduct: Record<string, number> = {};
+  for (const row of products || []) byProduct[row.product_key] = (byProduct[row.product_key] || 0) + 1;
+  return {
+    stats: { openReports, activeEntitlements, billing24h, aiMessagesToday, reports7d, audit7d },
+    activeEntitlementsByProduct: byProduct,
+    generatedAt: new Date().toISOString(),
+  };
+}
 async function recentReports(status:string|null,lim:number){let q=sb.from("ai_reports").select("id,uid,response_text,reason,lang,created_at,status,model,reviewed_at,reviewed_by").order("created_at",{ascending:false}).limit(Math.min(Math.max(lim||50,1),100)); if(status&&["open","reviewed","dismissed"].includes(status))q=q.eq("status",status); const {data,error}=await q;if(error)throw error;return data||[];}
 async function recentBilling(lim:number){const {data,error}=await sb.from("billing_event_log").select("id,uid,product_key,event_type,purchase_state,expires_at,purchase_token_present,created_at").order("created_at",{ascending:false}).limit(Math.min(Math.max(lim||50,1),100));if(error)throw error;return data||[];}
 async function recentAudit(lim:number){const {data,error}=await sb.from("admin_audit_log").select("id,admin_uid,action,target_type,target_id,metadata,created_at").order("created_at",{ascending:false}).limit(Math.min(Math.max(lim||50,1),100));if(error)throw error;return data||[];}

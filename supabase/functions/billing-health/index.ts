@@ -51,6 +51,22 @@ async function assertAdmin(firebaseToken: string, uid: string) {
   return role == null || role === "" || role === "owner" || role === "staff";
 }
 
+async function isTrustedGitHubActionsToken(token: string) {
+  try {
+    const jwks = jose.createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"));
+    const { payload } = await jose.jwtVerify(token, jwks, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "fiftyfit-billing-health",
+    });
+    return payload.repository === "Bodyahmed77/fittrack.app"
+      && payload.ref === "refs/heads/main"
+      && payload.sub === "repo:Bodyahmed77/fittrack.app:ref:refs/heads/main"
+      && payload.workflow_ref === "Bodyahmed77/fittrack.app/.github/workflows/check-billing-backend.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
+
 function parseServiceAccount(): { ok: true; key: ServiceAccountKey; rawLength: number } | { ok: false; rawLength: number; reason: string } {
   const raw = Deno.env.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON") || "";
   const rawLength = raw.length;
@@ -129,19 +145,25 @@ Deno.serve(async (req) => {
   const match = (req.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i);
   if (!match) return json(req, 401, { ok: false, error: "unauthenticated" });
 
-  let callerUid = "";
-  try {
-    callerUid = await firebaseUid(match[1].trim());
-  } catch {
-    return json(req, 401, { ok: false, error: "unauthenticated" });
-  }
-
-  try {
-    if (!(await assertAdmin(match[1].trim(), callerUid))) {
-      return json(req, 403, { ok: false, error: "admin_required" });
+  const bearerToken = match[1].trim();
+  // Detailed billing diagnostics are available only to an authorized Firebase
+  // admin or the trusted main-branch GitHub Actions health workflow.
+  if (await isTrustedGitHubActionsToken(bearerToken)) {
+    // Trusted CI caller; continue with the same Google Play probes.
+  } else {
+    let callerUid = "";
+    try {
+      callerUid = await firebaseUid(bearerToken);
+    } catch {
+      return json(req, 401, { ok: false, error: "unauthenticated" });
     }
-  } catch {
-    return json(req, 503, { ok: false, error: "admin_verification_unavailable" });
+    try {
+      if (!(await assertAdmin(bearerToken, callerUid))) {
+        return json(req, 403, { ok: false, error: "admin_required" });
+      }
+    } catch {
+      return json(req, 503, { ok: false, error: "admin_verification_unavailable" });
+    }
   }
 
   const parsed = parseServiceAccount();

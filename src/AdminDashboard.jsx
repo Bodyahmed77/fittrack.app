@@ -114,8 +114,12 @@ const PRODUCT_LABELS = {
 function normalizeSupportEntitlements(raw) {
   const value = raw && typeof raw === "object" ? raw : {};
   const expiry = value.proExpiresAt ? String(value.proExpiresAt).trim() : "";
-  const expiryMs = expiry ? Date.parse(`${expiry}T23:59:59.999Z`) : NaN;
-  const active = !expiry || !Number.isFinite(expiryMs) || expiryMs > Date.now();
+  const expiryMs = !expiry
+    ? NaN
+    : /^\d{4}-\d{2}-\d{2}$/.test(expiry)
+      ? Date.parse(`${expiry}T23:59:59.999Z`)
+      : Date.parse(expiry);
+  const active = !!expiry && Number.isFinite(expiryMs) && expiryMs > Date.now();
   return {
     trainingPro: active && value.trainingPro === true,
     nutritionPro: active && value.nutritionPro === true,
@@ -125,13 +129,20 @@ function normalizeSupportEntitlements(raw) {
 }
 
 function effectiveEntitlements(data) {
-  const paid = data?.entitlements || {};
+  // These fields are enriched server-side from the Google Play ledger and
+  // the separately authorized Firestore support grant. Never trust raw client flags.
+  const paid = data?.googlePlayEntitlements || {};
   const support = normalizeSupportEntitlements(data?.adminEntitlements);
   return {
-    trainingPro: !!paid.trainingPro || support.trainingPro,
-    nutritionPro: !!paid.nutritionPro || support.nutritionPro,
-    aiCoachPro: !!paid.aiCoachPro || support.aiCoachPro,
+    trainingPro: paid.trainingPro === true || support.trainingPro,
+    nutritionPro: paid.nutritionPro === true || support.nutritionPro,
+    aiCoachPro: paid.aiCoachPro === true || support.aiCoachPro,
   };
+}
+function purchaseItemForKey(purchased, key) {
+  const productKey = ({ trainingPro: "training_pro", nutritionPro: "nutrition_pro", aiCoachPro: "ai_coach_pro" })[key];
+  const items = (purchased?.items || []).filter((item) => item.productKey === productKey);
+  return items.find((item) => item.active) || items.sort((a, b) => Date.parse(String(b.expiresAt || 0)) - Date.parse(String(a.expiresAt || 0)))[0] || null;
 }
 
 export default function AdminDashboard({ C, lang, back, showToast }) {
@@ -240,20 +251,44 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
 
   const saveSupportEntitlements = async () => {
     if (!user) return;
+    const hasGrant = PRODUCT_KEYS.some((key) => !!support[key]);
+    if (hasGrant) {
+      const expiry = String(support.proExpiresAt || "").trim();
+      const expiryMs = expiry ? Date.parse(expiry + "T23:59:59.999Z") : NaN;
+      if (!Number.isFinite(expiryMs) || expiryMs <= Date.now()) {
+        showToast(ar ? "حدد تاريخ انتهاء مستقبليًا قبل منح الاشتراك" : "Choose a future expiry date before granting access");
+        return;
+      }
+    }
+    const prompt = hasGrant
+      ? (ar ? "سيتم منح صلاحية دعم يدوي منفصلة عن Google Play. هل تريد المتابعة؟" : "Grant separate admin support access (not a Google Play purchase)? Continue?")
+      : (ar ? "سيتم إلغاء كل صلاحيات الدعم اليدوي لهذا المستخدم. هل تريد المتابعة؟" : "Revoke all admin support access for this user? Continue?");
+    if (typeof window !== "undefined" && !window.confirm(prompt)) return;
     setSaving(true);
     try {
       const next = await adminApi.updateUserEntitlements(user.uid, {
         trainingPro: !!support.trainingPro,
         nutritionPro: !!support.nutritionPro,
         aiCoachPro: !!support.aiCoachPro,
-        proExpiresAt: support.proExpiresAt || null,
+        proExpiresAt: hasGrant ? support.proExpiresAt : null,
       });
       const normalized = normalizeSupportEntitlements(next);
       setSupport(normalized);
-      setUser((current) => ({
+      setUser((current) => current ? ({
         ...current,
         data: { ...current.data, adminEntitlements: normalized },
-      }));
+      }) : current);
+      // Re-read the server-enriched user so paid and support sources remain authoritative.
+      try {
+        const refreshed = await adminApi.searchUsers(user.data?.account?.email || email);
+        const latest = Array.isArray(refreshed) ? refreshed.find((row) => row.uid === user.uid) : null;
+        if (latest) {
+          setUser(latest);
+          setSupport(normalizeSupportEntitlements(latest.data?.adminEntitlements));
+        }
+      } catch (refreshError) {
+        console.warn("Support access saved but authoritative refresh failed", refreshError);
+      }
       showToast(ar ? "تم تحديث دعم Pro" : "Support entitlements updated");
       await load();
     } catch (err) {
@@ -297,7 +332,7 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
   };
 
   const supportExpiry = support.proExpiresAt || "";
-  const purchased = user?.data?.entitlements || {};
+  const purchased = user?.data?.googlePlayEntitlements || {};
   const effective = useMemo(() => effectiveEntitlements(user?.data), [user]);
   const stats = overview?.stats || {};
   const tabs = [
@@ -359,7 +394,7 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 9, marginBottom: 12 }}>
           <Stat icon={AlertTriangle} label={ar ? "بلاغات مفتوحة" : "Open reports"} value={stats.openReports ?? "—"} hint={`${stats.reports7d ?? 0} / 7d`} />
-          <Stat icon={Crown} label={ar ? "صلاحيات نشطة" : "Active entitlements"} value={stats.activeEntitlements ?? "—"} />
+          <Stat icon={Crown} label={ar ? "عملاء مدفوعون نشطون" : "Active paid customers"} value={stats.activePaidUsers ?? "—"} hint={`${stats.activePaidProducts ?? stats.activeEntitlements ?? "—"} ${ar ? "اشتراكات منتجات" : "paid products"}`} />
           <Stat icon={Users} label={ar ? "رسائل AI اليوم" : "AI messages today"} value={stats.aiMessagesToday ?? "—"} />
           <Stat icon={Database} label={ar ? "أحداث الدفع 24س" : "Billing events 24h"} value={stats.billing24h ?? "—"} hint={`${stats.audit7d ?? 0} audit / 7d`} />
         </div>
@@ -502,16 +537,22 @@ export default function AdminDashboard({ C, lang, back, showToast }) {
                     <Crown size={18} />
                   </div>
                   <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
-                    {PRODUCT_KEYS.map((key) => (
-                      <div key={key} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                        <span>{PRODUCT_LABELS[key][ar ? "ar" : "en"]}</span>
-                        <b>{purchased[key] ? "ACTIVE" : "OFF"}</b>
-                      </div>
-                    ))}
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, opacity: 0.58 }}>
-                      <span>{ar ? "انتهاء الاشتراك" : "Subscription expiry"}</span>
-                      <span>{purchased.proExpiresAt ? dateOnlyText(purchased.proExpiresAt) : "—"}</span>
-                    </div>
+                    {PRODUCT_KEYS.map((key) => {
+                      const item = purchaseItemForKey(purchased, key);
+                      const status = item?.active ? (ar ? "نشط" : "ACTIVE")
+                        : item?.status === "expired" ? (ar ? "منتهي" : "EXPIRED")
+                        : item?.status ? String(item.status).toUpperCase()
+                        : (ar ? "لا يوجد سجل شراء" : "NO PURCHASE RECORD");
+                      return (
+                        <div key={key} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 6, fontSize: 12.5 }}>
+                          <span>{PRODUCT_LABELS[key][ar ? "ar" : "en"]}</span>
+                          <b>{status}</b>
+                          <span style={{ gridColumn: "1 / -1", fontSize: 10.5, opacity: 0.55 }}>
+                            {ar ? "ينتهي في: " : "Expires: "}{item?.expiresAt ? dateOnlyText(item.expiresAt) : "—"}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </Card>
 

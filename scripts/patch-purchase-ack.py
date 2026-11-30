@@ -58,16 +58,19 @@ def main() -> None:
           productIdFor(planId, durationId) ||
           planId;
         try {
-          await registerServerEntitlement(
+          const verifiedPurchase = await registerServerEntitlement(
             productKey,
             productKey,
             result?.result || result,
-          );"""
+          );
+          if (verifiedPurchase?.ok === true) {
+            window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
+          }"""
 
     if old_key in src:
         src = src.replace(old_key, new_key, 1)
         applied += 1
-    elif "productIdFor(planId, durationId)" in src:
+    elif "productIdFor(planId, durationId)" in src and "fiftyfit-refresh-entitlements" in src:
         applied += 1
     else:
         print("INFO: product registration block already supplied by another build transform")

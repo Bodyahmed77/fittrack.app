@@ -22,6 +22,7 @@ production_final2 = read("scripts/patch-production-final-2.py")
 load_fallback = read("scripts/patch-load-fallback.py")
 admin_hardening = read("scripts/patch-admin-save-hardening.py")
 verify_purchase = read("supabase/functions/verify-purchase/index.ts")
+grant_migration = " ".join(read("supabase/migrations/20261130052257_enforce_future_expiry_on_entitlement_grants.sql").lower().split())
 ai = read("src/aiCoach.js")
 ai_backend = read("supabase/functions/ai-coach/index.ts")
 
@@ -63,8 +64,13 @@ require("function daysUntil(iso)" in production_final and "Math.ceil((ms - Date.
         "production transform does not contain the robust Pro expiry countdown")
 require("serverVerification?.expiresAt" in production_final or "serverVerification?.expiresAt" in production_final2,
         "purchase transform does not persist server-verified expiry")
-require("FIFTYFIT_PRO_EXPIRY_WATCHDOG_V2" in production_final,
-        "production transform does not include Pro expiry watchdog")
+require("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1" in app
+        and "PLAY_STORE_REVALIDATION_COOLDOWN_MS" in app
+        and "syncPlayStoreAndRefresh(true)" in app,
+        "Play subscription renewals must be re-verified on app resume and at the previous expiry")
+require("FIFTYFIT_PRO_EXPIRY_WATCHDOG_V3" in production_final
+        and "fiftyfit-refresh-entitlements" in production_final,
+        "production transform must refresh the server entitlement ledger at expiry")
 require("fiftyfit:account-cache:" in load_fallback,
         "startup cache fallback is missing")
 require("setLoaded(hasCachedAccount || !!data?.account?.email)" in load_fallback,
@@ -83,13 +89,38 @@ require("acknowledgeSubscription(" in verify_purchase,
         "server-side Google Play acknowledgement is missing")
 require("acknowledgementState" in verify_purchase,
         "Google Play acknowledgement state is not checked")
-require("SUBSCRIPTION_STATE_CANCELED" in verify_purchase and "expiryMs > Date.now()" in verify_purchase,
-        "canceled-but-unexpired subscriptions are not handled correctly")
+require(
+    "SUBSCRIPTION_STATE_CANCELED" in verify_purchase
+    and "if (!expiryTime) return false;" in verify_purchase
+    and "expiryMs <= Date.now()" in verify_purchase
+    and 'state === "SUBSCRIPTION_STATE_CANCELED"' in verify_purchase,
+        "canceled subscriptions must remain valid only with a valid future expiry")
 require("expiresAt" in verify_purchase,
         "server does not return/track subscription expiry")
 require("acknowledgementPending" in verify_purchase,
         "verified purchase does not remain successful when acknowledgement is pending")
+require("const matchingLineItem = lineItems.find" in verify_purchase
+        and "String(lineItem?.productId || \"\") === productId" in verify_purchase,
+        "Google Play expiry must be selected from the requested product line item")
 
+require("if p_expires_at is null or p_expires_at <= now()" in grant_migration
+        and "p_expires_at must be in the future" in grant_migration
+        and "expires_at = excluded.expires_at" in grant_migration,
+        "database entitlement grants must reject missing/expired expiry and never preserve a stale expiry")
+require("revoke all privileges on function public.claim_and_grant_entitlements" in grant_migration
+        and "from public, anon, authenticated" in grant_migration
+        and "grant execute on function public.claim_and_grant_entitlements" in grant_migration
+        and "to service_role" in grant_migration,
+        "entitlement grant RPC must remain service-role-only")
+require("create or replace function public.set_entitlement" in grant_migration
+        and "if p_product_key is null" in grant_migration
+        and "if p_expires_at is null or p_expires_at <= now()" in grant_migration
+        and "revoke all privileges on function public.set_entitlement" in grant_migration
+        and "grant execute on function public.set_entitlement" in grant_migration,
+        "legacy entitlement writer must also reject missing/expired expiry and stay service-role-only")
+require("fields?.entitlements?.mapValue?.fields" in ai_backend
+        and "isActiveExpiry(firestoreString(grant?.proExpiresAt))" in ai_backend,
+        "legacy AI support grants must require their own valid future expiry")
 require("timeZone" in ai, "AI client does not send timezone context")
 require(("dateInTimeZone(" in ai_backend) and ("localDate = dateInTimeZone(" in ai_backend),
         "AI backend does not compute local date from timezone")

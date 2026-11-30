@@ -6,9 +6,9 @@ function showBootError(error) {
 }
 
 Promise.resolve()
-  .then(() => import("./app.js?v=20260917-3"))
-  .then(() => import("./cardio.js?v=20260917-3"))
-  .then(() => import("./nutrition-builder.js?v=20260917-3"))
-  .then(() => import("./publish-any-plan.js?v=20260917-3"))
-  .then(() => import("./command-center-v3.js?v=20260917-1"))
+  .then(() => import("./app.js?v=20261130-admin-entitlements-v1"))
+  .then(() => import("./cardio.js?v=20261130-admin-entitlements-v1"))
+  .then(() => import("./nutrition-builder.js?v=20261130-admin-entitlements-v1"))
+  .then(() => import("./publish-any-plan.js?v=20261130-admin-entitlements-v1"))
+  .then(() => import("./command-center-v3.js?v=20261130-admin-entitlements-v1"))
   .catch(showBootError);

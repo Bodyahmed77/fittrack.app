@@ -25,6 +25,23 @@ const root = document.getElementById("app");
 
 const SUPABASE_ADMIN_ENTITLEMENTS =
   "https://zemqiedqcujevyewfpld.supabase.co/functions/v1/admin-entitlements";
+const SUPABASE_ADMIN_API =
+  "https://zemqiedqcujevyewfpld.supabase.co/functions/v1/admin-api";
+
+async function callAdminApi(action, payload = {}) {
+  if (!currentUser) throw new Error("Authentication required");
+  const token = await currentUser.getIdToken();
+  const response = await fetch(SUPABASE_ADMIN_API, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.ok) {
+    throw new Error(String(data?.message || data?.error || "Admin API request failed (" + response.status + ")"));
+  }
+  return data.data;
+}
 
 async function getVerifiedEntitlementsForAdmin(uid) {
   if (!uid || !currentUser) return null;
@@ -146,21 +163,63 @@ async function isAdmin(user) {
 }
 
 async function getRecentCustomers() {
-  const snap = await getDocs(query(collection(db, "users"), limit(250)));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const result = await callAdminApi("users_list", { limit: 200 });
+  return (Array.isArray(result) ? result : []).map((row) => ({
+    id: row.uid,
+    ...(row.data || {}),
+    googlePlayEntitlements: row.data?.googlePlayEntitlements || {},
+    adminEntitlements: row.data?.adminEntitlements || {},
+    effectiveEntitlements: row.data?.effectiveEntitlements || {},
+    entitlementStatusAvailable: !!row.data?.effectiveEntitlements,
+  }));
 }
-function customerIsSubscribed(u) { const e=u.entitlements||{}; return !!(e.trainingPro||e.nutritionPro||e.aiCoachPro||e.everythingPro||e.bothPro); }
+function customerAccess(u) { return u?.entitlementStatusAvailable === true && u?.effectiveEntitlements && typeof u.effectiveEntitlements === "object" ? u.effectiveEntitlements : null; }
+function customerIsSubscribed(u) { const e=customerAccess(u); return !!e && !!(e.trainingPro||e.nutritionPro||e.aiCoachPro); }
 function customerMatches(u, term) { const q=term.trim().toLowerCase(); if(!q)return true; const a=u.account||{}; return [a.name,a.email,a.phone,u.id].some(v=>String(v||"").toLowerCase().includes(q)); }
 function customerHasPlanRequest(u) { return !!u.nutritionPlanRequestedAt || !!u.trainingPlanRequestedAt; }
-function customerPlanStatus(u) { const e=u.entitlements||{}; return [e.trainingPro&&"Training Pro",e.nutritionPro&&"Nutrition Pro",e.aiCoachPro&&"AI Coach"].filter(Boolean); }
-function sortCustomers(rows,mode) { const c=[...rows]; if(mode==='subscribed')return c.sort((a,b)=>Number(customerIsSubscribed(b))-Number(customerIsSubscribed(a))); if(mode==='unsubscribed')return c.sort((a,b)=>Number(customerIsSubscribed(a))-Number(customerIsSubscribed(b))); if(mode==='training')return c.sort((a,b)=>Number(b.entitlements?.trainingPro)-Number(a.entitlements?.trainingPro)); if(mode==='nutrition')return c.sort((a,b)=>Number(b.entitlements?.nutritionPro)-Number(a.entitlements?.nutritionPro)); if(mode==='ai')return c.sort((a,b)=>Number(b.entitlements?.aiCoachPro)-Number(a.entitlements?.aiCoachPro)); if(mode==='requests')return c.sort((a,b)=>Number(customerHasPlanRequest(b))-Number(customerHasPlanRequest(a))); return c.sort((a,b)=>String(a.account?.name||'').localeCompare(String(b.account?.name||''))); }
-function customerRow(u) { const a=u.account||{}, badges=customerPlanStatus(u), request=customerHasPlanRequest(u); return `<button class="customer-row ${request?'attention':''}" data-user-id="${esc(u.id)}"><div class="avatar">${esc((a.name||'?').slice(0,1).toUpperCase())}</div><div class="customer-main"><b>${esc(a.name||'Unnamed user')}</b><span>${esc(a.email||'No email')} · ${esc(a.phone||'No phone')}</span>${request?`<small class="request-flag">${u.nutritionPlanRequestedAt?'🍽️ Nutrition plan requested':'🏋️ Training plan requested'}</small>`:''}</div><div class="badges">${badges.length?badges.map(x=>`<span class="badge">${x}</span>`).join(''):`<span class="muted">Free</span>`}</div></button>`; }
-async function searchCustomer(term) { const q=term.trim(); if(!q)return getRecentCustomers(); if(/^[A-Za-z0-9_-]{20,}$/.test(q)){const s=await getDoc(doc(db,'users',q));return s.exists()?[{id:s.id,...s.data()}]:[];} const out=[]; for(const field of ['account.email','account.phone']){const snap=await getDocs(query(collection(db,'users'),where(field,'==',q),limit(20)));snap.docs.forEach(d=>{if(!out.some(x=>x.id===d.id))out.push({id:d.id,...d.data()});});} return out.length?out:(await getRecentCustomers()).filter(u=>customerMatches(u,q)); }
+function customerPlanStatus(u) { const e=customerAccess(u)||{}; return [e.trainingPro&&"Training Pro",e.nutritionPro&&"Nutrition Pro",e.aiCoachPro&&"AI Coach"].filter(Boolean); }
+function sortCustomers(rows,mode) { const c=[...rows]; if(mode==='subscribed')return c.sort((a,b)=>Number(customerIsSubscribed(b))-Number(customerIsSubscribed(a))); if(mode==='unsubscribed')return c.sort((a,b)=>Number(customerIsSubscribed(a))-Number(customerIsSubscribed(b))); if(mode==='training')return c.sort((a,b)=>Number(customerAccess(b)?.trainingPro)-Number(customerAccess(a)?.trainingPro)); if(mode==='nutrition')return c.sort((a,b)=>Number(customerAccess(b)?.nutritionPro)-Number(customerAccess(a)?.nutritionPro)); if(mode==='ai')return c.sort((a,b)=>Number(customerAccess(b)?.aiCoachPro)-Number(customerAccess(a)?.aiCoachPro)); if(mode==='requests')return c.sort((a,b)=>Number(customerHasPlanRequest(b))-Number(customerHasPlanRequest(a))); return c.sort((a,b)=>String(a.account?.name||'').localeCompare(String(b.account?.name||''))); }
+function customerRow(u) { const a=u.account||{}, badges=customerPlanStatus(u), request=customerHasPlanRequest(u); return `<button class="customer-row ${request?'attention':''}" data-user-id="${esc(u.id)}"><div class="avatar">${esc((a.name||'?').slice(0,1).toUpperCase())}</div><div class="customer-main"><b>${esc(a.name||'Unnamed user')}</b><span>${esc(a.email||'No email')} · ${esc(a.phone||'No phone')}</span>${request?`<small class="request-flag">${u.nutritionPlanRequestedAt?'🍽️ Nutrition plan requested':'🏋️ Training plan requested'}</small>`:''}</div><div class="badges">${badges.length?badges.map(x=>`<span class="badge">${x}</span>`).join(''):customerAccess(u)?`<span class="muted">Free</span>`:`<span class="muted">Paid status not verified</span>`}</div></button>`; }
+async function searchCustomer(term) {
+  const q = String(term || "").trim();
+  if (!q) return getRecentCustomers();
+  const result = await callAdminApi("users_search", { query: q });
+  return (Array.isArray(result) ? result : []).map((row) => ({
+    id: row.uid,
+    ...(row.data || {}),
+    googlePlayEntitlements: row.data?.googlePlayEntitlements || {},
+    adminEntitlements: row.data?.adminEntitlements || {},
+    effectiveEntitlements: row.data?.effectiveEntitlements || {},
+    entitlementStatusAvailable: !!row.data?.effectiveEntitlements,
+  }));
+}
 async function renderCustomers(customers=null) {
   shell(`<div class="page-head"><div><span class="eyebrow">CONTROL CENTER</span><h1>Customers</h1><p class="muted">Manage subscriptions and deliver custom plans directly into Fifty Fit.</p></div><div class="search"><input id="customer-search" placeholder="Search name, email, phone or user ID" autocomplete="off" /></div></div><div class="toolbar"><select id="customer-filter"><option value="all">All customers</option><option value="subscribed">Subscribed</option><option value="unsubscribed">Not subscribed</option><option value="training">Training Pro</option><option value="nutrition">Nutrition Pro</option><option value="ai">AI Coach Pro</option><option value="requests">Plan requests first</option></select><button id="refresh-customers" class="secondary">Refresh</button><span id="customer-notice" class="notice-inline"></span></div><div id="customer-list" class="customer-list"><div class="loading">Loading customers…</div></div>`);
   const list=document.getElementById('customer-list'), search=document.getElementById('customer-search'), filter=document.getElementById('customer-filter'), notice=document.getElementById('customer-notice'); let rows=customers||await getRecentCustomers();
-  const render=()=>{let f=rows.filter(u=>customerMatches(u,search.value)); if(filter.value==='subscribed')f=f.filter(customerIsSubscribed); if(filter.value==='unsubscribed')f=f.filter(u=>!customerIsSubscribed(u)); if(filter.value==='training')f=f.filter(u=>!!u.entitlements?.trainingPro); if(filter.value==='nutrition')f=f.filter(u=>!!u.entitlements?.nutritionPro); if(filter.value==='ai')f=f.filter(u=>!!u.entitlements?.aiCoachPro); f=sortCustomers(f,filter.value); const requests=rows.filter(customerHasPlanRequest).length; list.innerHTML=f.length?f.map(customerRow).join(''):`<div class="empty">No customers match this filter.</div>`; document.querySelectorAll('[data-user-id]').forEach(b=>b.onclick=()=>openCustomer(b.dataset.userId)); notice.textContent=requests?`🔔 ${requests} plan request${requests===1?'':'s'} need attention`:'';};
-  render(); search.oninput=render; filter.onchange=render; const refresh=async()=>{rows=await getRecentCustomers();render();}; document.getElementById('refresh-customers').onclick=refresh; setInterval(()=>refresh().catch(()=>{}),30000);
+  const render=()=>{let f=rows.filter(u=>customerMatches(u,search.value)); if(filter.value==='subscribed')f=f.filter(customerIsSubscribed); if(filter.value==='unsubscribed')f=f.filter(u=>!!customerAccess(u)&&!customerIsSubscribed(u)); if(filter.value==='training')f=f.filter(u=>!!customerAccess(u)?.trainingPro); if(filter.value==='nutrition')f=f.filter(u=>!!customerAccess(u)?.nutritionPro); if(filter.value==='ai')f=f.filter(u=>!!customerAccess(u)?.aiCoachPro); f=sortCustomers(f,filter.value); const requests=rows.filter(customerHasPlanRequest).length; list.innerHTML=f.length?f.map(customerRow).join(''):`<div class="empty">No customers match this filter.</div>`; document.querySelectorAll('[data-user-id]').forEach(b=>b.onclick=()=>openCustomer(b.dataset.userId)); notice.textContent=requests?`🔔 ${requests} plan request${requests===1?'':'s'} need attention`:'';};
+  render();
+  search.oninput = render;
+  search.onkeydown = async (event) => {
+    if (event.key !== "Enter") return;
+    const term = search.value.trim();
+    if (!term) return;
+    if (!term.includes("@") && !/^[A-Za-z0-9_-]{20,}$/.test(term) && !/^\\+?[0-9 ()-]{7,}$/.test(term)) return;
+    event.preventDefault();
+    notice.textContent = "Searching securely…";
+    try {
+      rows = await searchCustomer(term);
+      filter.value = "all";
+      render();
+      notice.textContent = rows.length ? `Found ${rows.length} matching account(s)` : "No matching account found";
+    } catch (error) {
+      console.error(error);
+      notice.textContent = "Customer lookup failed. Refresh the list and try again.";
+    }
+  };
+  filter.onchange=render;
+  const refresh=async()=>{rows=await getRecentCustomers();render();};
+  document.getElementById('refresh-customers').onclick=refresh;
+  setInterval(()=>refresh().catch(()=>{}),30000);
 }
 
 async function openCustomer(uid) {
@@ -176,17 +235,79 @@ async function openCustomer(uid) {
 
 function renderCustomerDetail() {
   const a = currentCustomer.account || {};
-  const e = currentCustomer.verifiedEntitlements || { trainingPro: false, nutritionPro: false, aiCoachPro: false };
-  const firestoreFlags = currentCustomer.entitlements || {};
-  const hasVerified = !!currentCustomer.verifiedEntitlements;
-  const hasTraining = !!e.trainingPro, hasNutrition = !!e.nutritionPro;
-  shell(`<div class="page-head"><div><button id="back-customers" class="back">← Customers</button><h1>${esc(a.name || "Customer")}</h1><p class="muted">${esc(a.email || "")} · ${esc(a.phone || "")}</p></div><div class="status-pills">${hasTraining ? '<span class="badge gold">Training Pro</span>' : ''}${hasNutrition ? '<span class="badge gold">Nutrition Pro</span>' : ''}${e.aiCoachPro ? '<span class="badge ai">AI Coach</span>' : ''}</div></div>
-  <div class="profile-grid"><section class="panel"><div class="panel-head"><h2>Account</h2><span class="muted">UID ${esc(currentCustomer.id)}</span></div><div class="facts"><div><span>Name</span><b>${esc(a.name || "—")}</b></div><div><span>Phone</span><b>${esc(a.phone || "—")}</b></div><div><span>Email</span><b>${esc(a.email || "—")}</b></div><div><span>Goal</span><b>${esc(a.goal || "—")}</b></div><div><span>Weight</span><b>${esc(a.weight || "—")} kg</b></div><div><span>Height</span><b>${esc(a.height || "—")} cm</b></div></div></section><section class="panel"><div class="panel-head"><h2>Subscription</h2><span class="muted">Read-only</span></div><div class="entitlements"><div class="ent ${hasTraining ? 'on' : ''}"><b>Training Pro</b><span>${hasTraining ? 'Verified active' : 'Not verified'}</span></div><div class="ent ${hasNutrition ? 'on' : ''}"><b>Nutrition Pro</b><span>${hasNutrition ? 'Verified active' : 'Not verified'}</span></div><div class="ent ${e.aiCoachPro ? 'on' : ''}"><b>AI Coach Pro</b><span>${e.aiCoachPro ? 'Verified active' : 'Not verified'}</span></div></div><div class="admin-billing-note">${hasVerified
-    ? "Billing status shown here is verified from Supabase/Google Play entitlement state."
-    : "Billing verification is currently unavailable. Firestore flags are not treated as verified Play subscriptions."}</div></section></div>
+  const payload = currentCustomer.verifiedEntitlements;
+  const paid = payload?.purchaseEntitlements || {};
+  const support = payload?.adminEntitlements || {};
+  const effective = payload?.effectiveEntitlements || {};
+  const hasVerified = !!payload?.ok;
+  const keys = [
+    ["trainingPro", "Training Pro", "training_pro"],
+    ["nutritionPro", "Nutrition Pro", "nutrition_pro"],
+    ["aiCoachPro", "AI Coach Pro", "ai_coach_pro"],
+  ];
+  const paidRows = keys.map(([key, label, product]) => {
+    const matches = (paid.items || []).filter((row) => row.productKey === product);
+    const item = matches.find((row) => row.active) || matches.sort((x, y) => Date.parse(String(y.expiresAt || 0)) - Date.parse(String(x.expiresAt || 0)))[0];
+    const status = !hasVerified ? "Verification unavailable"
+      : item?.active ? "Active purchase"
+      : item?.status === "expired" ? "Expired"
+      : item?.status ? String(item.status) : "No purchase record";
+    return `<div class="ent ${item?.active ? "on" : ""}"><b>${esc(label)}</b><span>${esc(status)} · ${item?.expiresAt ? "Expires " + esc(new Date(item.expiresAt).toLocaleDateString()) : "No expiry data"}</span></div>`;
+  }).join("");
+  const supportExpiry = support.proExpiresAt || "";
+  shell(`<div class="page-head"><div><button id="back-customers" class="back">← Customers</button><h1>${esc(a.name || "Customer")}</h1><p class="muted">${esc(a.email || "")} · ${esc(a.phone || "")}</p></div><div class="status-pills">${effective.trainingPro ? '<span class="badge gold">Training Pro</span>' : ''}${effective.nutritionPro ? '<span class="badge gold">Nutrition Pro</span>' : ''}${effective.aiCoachPro ? '<span class="badge ai">AI Coach</span>' : ''}</div></div>
+  <div class="profile-grid"><section class="panel"><div class="panel-head"><h2>Account</h2><span class="muted">UID ${esc(currentCustomer.id)}</span></div><div class="facts"><div><span>Name</span><b>${esc(a.name || "—")}</b></div><div><span>Phone</span><b>${esc(a.phone || "—")}</b></div><div><span>Email</span><b>${esc(a.email || "—")}</b></div><div><span>Goal</span><b>${esc(a.goal || "—")}</b></div><div><span>Weight</span><b>${esc(a.weight || "—")} kg</b></div><div><span>Height</span><b>${esc(a.height || "—")} cm</b></div></div></section>
+  <section class="panel"><div class="panel-head"><h2>Google Play purchases</h2><span class="muted">Server verified · read-only</span></div><div class="entitlements">${paidRows}</div><div class="admin-billing-note">${hasVerified ? "Paid access is calculated from the server-side purchase ledger and requires a valid future expiry." : "Purchase verification is unavailable. Do not interpret missing data as a Free subscription."} Users cancel paid subscriptions through Google Play; admins cannot cancel Play orders.</div></section></div>
+  <div class="profile-grid">
+    <section class="panel"><div class="panel-head"><h2>Effective app access</h2><span class="muted">Paid purchase + support access</span></div><div class="entitlements">
+      ${keys.map(([key,label]) => `<div class="ent ${effective[key] ? "on" : ""}"><b>${esc(label)}</b><span>${effective[key] ? "Available in app" : "Not active"}</span></div>`).join("")}
+    </div></section>
+    <section class="panel"><div class="panel-head"><h2>Admin support access</h2><span class="muted">Manual grant · not a Play purchase</span></div>
+      <div class="entitlements">
+        ${keys.map(([key,label]) => `<label class="ent"><b>${esc(label)}</b><input type="checkbox" id="support-${key}" ${support[key] ? "checked" : ""} /></label>`).join("")}
+      </div>
+      <label style="display:grid;gap:7px;margin-top:12px;color:#888;font-size:11px;font-weight:700">Support expiry date
+        <input id="support-expiry" type="date" value="${esc(supportExpiry)}" />
+      </label>
+      <div class="admin-billing-note">Support access stays separate from Google Play purchases. Set a future expiry date before granting. This does not charge the customer or change their Play subscription.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button id="save-support" class="primary" type="button">Save support access</button>
+        <button id="clear-support" class="secondary" type="button">Revoke support access</button>
+      </div>
+    </section>
+  </div>
   <div class="editor-tabs"><button class="tab active" data-editor="training">Training plan</button><button class="tab" data-editor="nutrition">Nutrition plan</button></div><div id="editor"></div>`);
   document.getElementById("back-customers").onclick = () => renderCustomers();
   document.querySelectorAll("[data-editor]").forEach((b) => b.onclick = () => { document.querySelectorAll("[data-editor]").forEach(x => x.classList.remove("active")); b.classList.add("active"); b.dataset.editor === "training" ? renderTrainingEditor() : renderNutritionEditor(); });
+  const saveSupport = async (revoke = false) => {
+    const changes = {
+      trainingPro: !revoke && !!document.getElementById("support-trainingPro")?.checked,
+      nutritionPro: !revoke && !!document.getElementById("support-nutritionPro")?.checked,
+      aiCoachPro: !revoke && !!document.getElementById("support-aiCoachPro")?.checked,
+      proExpiresAt: revoke ? null : (document.getElementById("support-expiry")?.value || null),
+    };
+    const any = changes.trainingPro || changes.nutritionPro || changes.aiCoachPro;
+    const expiryMs = changes.proExpiresAt ? Date.parse(changes.proExpiresAt + "T23:59:59.999Z") : NaN;
+    if (any && (!Number.isFinite(expiryMs) || expiryMs <= Date.now())) {
+      alert("Choose a valid future expiry date before granting support access.");
+      return;
+    }
+    const actionText = revoke ? "Revoke admin support access" : "Grant admin support access (not a Google Play purchase)";
+    if (!window.confirm(actionText + " for this customer?")) return;
+    const button = document.getElementById(revoke ? "clear-support" : "save-support");
+    if (button) { button.disabled = true; button.textContent = "Saving…"; }
+    try {
+      await callAdminApi("user_pro_update", { targetUid: currentCustomer.id, changes });
+      alert(revoke ? "Admin support access revoked." : "Admin support access saved.");
+      await openCustomer(currentCustomer.id);
+    } catch (error) {
+      console.error(error);
+      alert("Support access update failed: " + String(error?.message || error));
+      if (button) { button.disabled = false; button.textContent = revoke ? "Revoke support access" : "Save support access"; }
+    }
+  };
+  document.getElementById("save-support").onclick = () => saveSupport(false);
+  document.getElementById("clear-support").onclick = () => saveSupport(true);
   renderTrainingEditor();
 }
 

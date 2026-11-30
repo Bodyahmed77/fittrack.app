@@ -54,10 +54,12 @@ function requestId(req: Request) {
 }
 
 function hasPaidEntitlement(state: string, expiryTime: string | null): boolean {
-  if (ENTITLING_STATES.has(state)) return true;
-  if (state !== "SUBSCRIPTION_STATE_CANCELED" || !expiryTime) return false;
+  // Every subscription grant must have a real, future expiry. A missing or
+  // malformed line-item expiry is never treated as lifetime access.
+  if (!expiryTime) return false;
   const expiryMs = Date.parse(expiryTime);
-  return Number.isFinite(expiryMs) && expiryMs > Date.now();
+  if (!Number.isFinite(expiryMs) || expiryMs <= Date.now()) return false;
+  return ENTITLING_STATES.has(state) || state === "SUBSCRIPTION_STATE_CANCELED";
 }
 
 async function verifyFirebaseIdToken(idToken: string) {
@@ -113,7 +115,7 @@ async function getPlayAccessToken(key: ServiceAccountKey): Promise<string> {
   return tokenData.access_token;
 }
 
-async function verifyWithGooglePlay(purchaseToken: string, rid: string) {
+async function verifyWithGooglePlay(purchaseToken: string, productId: string, rid: string) {
   const key = loadServiceAccountKey();
   if (!key) {
     log("verification_config_missing", { rid });
@@ -145,8 +147,13 @@ async function verifyWithGooglePlay(purchaseToken: string, rid: string) {
     const acknowledgementState = String(data?.acknowledgementState || "ACKNOWLEDGEMENT_STATE_UNSPECIFIED");
     const lineItems = Array.isArray(data?.lineItems) ? data.lineItems : [];
     const lineItemProductIds = lineItems.map((li: { productId?: string }) => String(li?.productId || "")).filter(Boolean);
-    const expiryTime = typeof lineItems?.[0]?.expiryTime === "string" ? lineItems[0].expiryTime : null;
-    log("google_play_verified", { rid, state, acknowledgementState, productIds: lineItemProductIds, hasExpiry: !!expiryTime });
+    // A subscription response can contain more than one line item. Use the
+    // expiry belonging to the exact product requested, never lineItems[0].
+    const matchingLineItem = lineItems.find((lineItem: { productId?: string; expiryTime?: string }) =>
+      String(lineItem?.productId || "") === productId
+    );
+    const expiryTime = typeof matchingLineItem?.expiryTime === "string" ? matchingLineItem.expiryTime : null;
+    log("google_play_verified", { rid, state, acknowledgementState, productIds: lineItemProductIds, matchedProduct: !!matchingLineItem, hasExpiry: !!expiryTime });
     return { ok: true as const, state, lineItemProductIds, expiryTime, acknowledgementState, accessToken };
   } catch (e) {
     log("play_api_network_error", { rid, detail: String((e as Error)?.message || e).slice(0, 120) });
@@ -206,7 +213,7 @@ Deno.serve(async (req) => {
     return json(400, { error: "bad_request", message: "Unknown product", requestId: rid, productId });
   }
 
-  const verification = await verifyWithGooglePlay(purchaseToken, rid);
+  const verification = await verifyWithGooglePlay(purchaseToken, productId, rid);
   if (!verification.ok) {
     if (verification.reason === "config_missing") return json(503, { error: "verification_unavailable", message: "Purchase verification is not configured on the server. No entitlement was granted.", requestId: rid });
     if (verification.reason === "not_found") return json(402, { error: "purchase_not_found", message: "Google Play did not recognize this purchase. No entitlement was granted.", requestId: rid });

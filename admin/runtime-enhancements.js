@@ -3,7 +3,6 @@ import {
   getFirestore,
   collection,
   doc,
-  getDoc,
   getDocs,
   setDoc,
   onSnapshot,
@@ -141,7 +140,7 @@ function showSubscriptionToast(alert) {
     toast.id = "fiftyfit-sub-toast";
     document.body.appendChild(toast);
   }
-  toast.innerHTML = `<strong>New subscription</strong><div>${escapeHtml(alert.name)}</div><div class="plans">${escapeHtml(alert.plans.join(" · "))}</div>`;
+  toast.innerHTML = `<strong>${alert.source === "admin_support" ? "New admin support access" : "Billing update"}</strong><div>${escapeHtml(alert.name)}</div><div class="plans">${escapeHtml(alert.plans.join(" · "))}</div>`;
   toast.style.display = "block";
   clearTimeout(showSubscriptionToast._t);
   showSubscriptionToast._t = setTimeout(() => {
@@ -151,14 +150,14 @@ function showSubscriptionToast(alert) {
   if (bell) bell.classList.add("has-new");
   if (typeof Notification !== "undefined" && Notification.permission === "granted") {
     try {
-      new Notification("Fifty Fit — new subscription", {
+      new Notification(alert.source === "admin_support" ? "Fifty Fit — support access updated" : "Fifty Fit — billing update", {
         body: `${alert.name}: ${alert.plans.join(", ")}`,
       });
     } catch (_) {}
   }
 }
 
-function pushSubscriptionAlert(userId, data, gained) {
+function pushSupportAlert(userId, data, gained) {
   const account = data?.account || {};
   const alert = {
     uid: userId,
@@ -166,6 +165,7 @@ function pushSubscriptionAlert(userId, data, gained) {
     email: account.email || userId,
     plans: gained,
     at: new Date().toLocaleString(),
+    source: "admin_support",
   };
   recentSubscriptionAlerts.unshift(alert);
   if (recentSubscriptionAlerts.length > 40) recentSubscriptionAlerts.length = 40;
@@ -186,7 +186,7 @@ function startSubscriptionWatcher() {
       snap.docChanges().forEach((change) => {
         if (change.type !== "added" && change.type !== "modified") return;
         const data = change.doc.data() || {};
-        const nextFp = fingerprintEntitlements(data.entitlements || {});
+        const nextFp = fingerprintEntitlements(data.adminEntitlements || {});
         const prevFp = entitlementFingerprintByUid.get(change.doc.id);
         if (prevFp === undefined) {
           entitlementFingerprintByUid.set(change.doc.id, nextFp);
@@ -195,7 +195,7 @@ function startSubscriptionWatcher() {
         if (prevFp === nextFp) return;
         const gained = gainedPlans(prevFp, nextFp);
         entitlementFingerprintByUid.set(change.doc.id, nextFp);
-        if (gained.length) pushSubscriptionAlert(change.doc.id, data, gained);
+        if (gained.length) pushSupportAlert(change.doc.id, data, gained);
       });
     },
     (err) => {
@@ -227,53 +227,55 @@ async function getVerifiedEntitlements(uid) {
   return payload;
 }
 
-async function getFirestoreEntitlements(uid) {
-  if (!uid) return {};
-  const snap = await getDoc(doc(db, "users", uid));
-  if (!snap.exists()) return {};
-  return snap.data()?.entitlements || {};
-}
-
-function renderVerifiedSubscription(payload, firestoreEnt = {}) {
-  const panel = Array.from(document.querySelectorAll(".panel"))
-    .find((el) => /Subscription/.test(el.textContent || ""));
-  const ent = panel?.querySelector(".entitlements");
-  if (!ent) return;
-
+function renderVerifiedSubscription(payload) {
+  const paid = payload?.purchaseEntitlements || {};
+  const support = payload?.adminEntitlements || {};
+  const effective = payload?.effectiveEntitlements || {};
   const rows = [
-    ["Training Pro", !!payload?.trainingPro, !!firestoreEnt.trainingPro],
-    ["Nutrition Pro", !!payload?.nutritionPro, !!firestoreEnt.nutritionPro],
-    ["AI Coach Pro", !!payload?.aiCoachPro, !!firestoreEnt.aiCoachPro],
+    ["Training Pro", "training_pro"],
+    ["Nutrition Pro", "nutrition_pro"],
+    ["AI Coach Pro", "ai_coach_pro"],
   ];
-  ent.innerHTML = rows
-    .map(([name, play, app]) => {
-      const active = play || app;
-      let label = "Not active";
-      if (play && app) label = "Play verified + in app";
-      else if (play) label = "Play verified";
-      else if (app) label = "In app (admin/local)";
-      return `<div class="ent ${active ? "on" : ""}"><b>${name}</b><span>${label}</span></div>`;
-    })
-    .join("");
-
-  let note = panel.querySelector(".admin-dual-note");
-  if (!note) {
-    note = document.createElement("div");
-    note.className = "admin-dual-note";
-    panel.appendChild(note);
+  const panel = Array.from(document.querySelectorAll(".panel"))
+    .find((el) => /Google Play purchases/.test(el.querySelector("h2")?.textContent || ""));
+  const ent = panel?.querySelector(".entitlements");
+  if (ent) {
+    ent.innerHTML = rows.map(([name, key]) => {
+      const matches = (paid.items || []).filter((item) => item.productKey === key);
+      const item = matches.find((entry) => entry.active) || matches[0] || null;
+      const state = !payload?.ok ? "Verification unavailable"
+        : item?.active ? "Active purchase"
+        : item?.status === "expired" ? "Expired"
+        : item?.status ? String(item.status) : "No purchase record";
+      const expiry = item?.expiresAt ? " · Expires " + new Date(item.expiresAt).toLocaleDateString() : "";
+      return `<div class="ent ${item?.active ? "on" : ""}"><b>${name}</b><span>${state}${expiry}</span></div>`;
+    }).join("");
   }
-  note.textContent =
-    "Play verified = Supabase/Google Play. In app = Firestore flags (admin grant or client unlock). List badges use Firestore; detail now shows both.";
-
+  const supportPanel = Array.from(document.querySelectorAll(".panel"))
+    .find((el) => /Admin support access/.test(el.querySelector("h2")?.textContent || ""));
+  const supportRows = supportPanel?.querySelectorAll(".ent");
+  if (payload?.ok && supportRows?.length) {
+    rows.forEach((row, index) => {
+      const key = ["trainingPro", "nutritionPro", "aiCoachPro"][index];
+      const checkbox = supportRows[index]?.querySelector("input[type=checkbox]");
+      if (checkbox) checkbox.checked = support[key] === true;
+    });
+  }
   const pills = document.querySelector(".status-pills");
+  if (pills && !payload?.ok) {
+    pills.innerHTML = '<span class="badge">Status unavailable</span>';
+    return;
+  }
   if (pills) {
-    const activeNames = [];
-    if (payload?.trainingPro || firestoreEnt.trainingPro) activeNames.push("Training Pro");
-    if (payload?.nutritionPro || firestoreEnt.nutritionPro) activeNames.push("Nutrition Pro");
-    if (payload?.aiCoachPro || firestoreEnt.aiCoachPro) activeNames.push("AI Coach");
-    pills.innerHTML = activeNames.length
-      ? activeNames.map((name) => `<span class="badge gold">${name}</span>`).join("")
-      : `<span class="badge">No Pro</span>`;
+    const labels = [
+      ["trainingPro", "Training Pro"],
+      ["nutritionPro", "Nutrition Pro"],
+      ["aiCoachPro", "AI Coach"],
+    ];
+    const active = labels.filter(([key]) => effective[key] === true);
+    pills.innerHTML = active.length
+      ? active.map(([, label]) => `<span class="badge gold">${label}</span>`).join("")
+      : '<span class="badge">No active access</span>';
   }
 }
 
@@ -281,13 +283,11 @@ async function refreshVerifiedSubscription() {
   const uid = adminUidFromPage();
   if (!uid) return;
   try {
-    const [payload, fs] = await Promise.all([
-      getVerifiedEntitlements(uid).catch(() => null),
-      getFirestoreEntitlements(uid).catch(() => ({})),
-    ]);
-    renderVerifiedSubscription(payload && payload.ok ? payload : {}, fs || {});
+    const payload = await getVerifiedEntitlements(uid);
+    renderVerifiedSubscription(payload && payload.ok ? payload : null);
   } catch (error) {
     console.warn("Fifty Fit admin verified subscription lookup failed", error);
+    renderVerifiedSubscription(null);
   }
 }
 
@@ -329,19 +329,9 @@ async function localizeLatestNotification(uid, type, afterMs) {
 
 async function requireVerifiedEntitlement(uid, type) {
   const field = type === "training_plan_ready" ? "trainingPro" : "nutritionPro";
-  try {
-    const fs = await getFirestoreEntitlements(uid);
-    if (fs?.[field]) return true;
-  } catch (error) {
-    console.warn("Firestore entitlement read failed", error);
-  }
-  try {
-    const payload = await getVerifiedEntitlements(uid);
-    if (payload?.ok && payload?.[field]) return true;
-  } catch (error) {
-    console.warn("Play entitlement lookup failed", error);
-  }
-  alert("This customer does not have Pro for this plan (neither Play-verified nor in-app flags).");
+  const payload = await getVerifiedEntitlements(uid);
+  if (payload?.ok && payload?.effectiveEntitlements?.[field] === true) return true;
+  alert("This customer does not have active verified app access for this plan. A valid Google Play purchase or admin support grant is required.");
   return false;
 }
 

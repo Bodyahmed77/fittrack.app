@@ -3,7 +3,7 @@ import re
 
 p = Path("src/App.jsx")
 s = p.read_text(encoding="utf-8")
-MARKER = "FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V1"
+MARKER = "FIFTYFIT_ADMIN_ENTITLEMENT_OVERLAY_V2"
 
 
 def replace_once(text: str, old: str, new: str, label: str) -> str:
@@ -24,9 +24,13 @@ function normalizeAdminEntitlementOverlay(raw) {
   if (!trainingPro && !nutritionPro && !aiCoachPro) {
     return { trainingPro: false, nutritionPro: false, aiCoachPro: false, proExpiresAt: null };
   }
-  if (!proExpiresAt) return { trainingPro, nutritionPro, aiCoachPro, proExpiresAt: null };
-  const expiryMs = Date.parse(`${proExpiresAt}T23:59:59.999Z`);
-  if (Number.isFinite(expiryMs) && expiryMs <= Date.now()) {
+  if (!proExpiresAt) {
+    return { trainingPro: false, nutritionPro: false, aiCoachPro: false, proExpiresAt: null };
+  }
+  const expiryMs = /^\\d{4}-\\d{2}-\\d{2}$/.test(proExpiresAt)
+    ? Date.parse(`${proExpiresAt}T23:59:59.999Z`)
+    : Date.parse(proExpiresAt);
+  if (!Number.isFinite(expiryMs) || expiryMs <= Date.now()) {
     return { trainingPro: false, nutritionPro: false, aiCoachPro: false, proExpiresAt: null };
   }
   return { trainingPro, nutritionPro, aiCoachPro, proExpiresAt };
@@ -86,49 +90,101 @@ if "adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(parsed.admin
         1,
     )
 
-if "merged.entitlements = mergeEntitlementSources(merged.entitlements, adminEntitlementsRef.current);" not in s:
+if "merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.current || {}, adminEntitlementsRef.current);" not in s:
     if "        setDataRaw(merged);" not in s:
         raise SystemExit("admin-entitlement-overlay: snapshot commit anchor not found")
     s = s.replace(
         "        setDataRaw(merged);",
-        "        merged.entitlements = mergeEntitlementSources(merged.entitlements, adminEntitlementsRef.current);\n        setDataRaw(merged);",
+        "        merged.googlePlayEntitlements = verifiedEntitlementsRef.current || {};\n        merged.entitlements = mergeEntitlementSources(verifiedEntitlementsRef.current || {}, adminEntitlementsRef.current);\n        setDataRaw(merged);",
         1,
     )
+
+
+# Never persist client-calculated/effective entitlement flags to Firestore and
+# never promote ordinary profile state into the server-verified paid cache.
+persist_filter = '''        ([key]) =>
+            key !== "customTrainingPlan" &&
+            key !== "customNutritionPlan" &&
+            key !== "entitlements" &&
+            key !== "googlePlayEntitlements" &&
+            key !== "adminEntitlements",'''
+persist_filter_after_production = '''        ([key]) =>
+            key !== "customTrainingPlan" &&
+            key !== "customNutritionPlan" &&
+            key !== "entitlements",'''
+persist_filter_legacy = '''        ([key]) =>
+            key !== "customTrainingPlan" &&
+            key !== "customNutritionPlan" &&
+            key !== "entitlements" &&
+            key !== "googlePlayEntitlements" &&
+            key !== "adminEntitlements",'''
+if persist_filter not in s:
+    if persist_filter_after_production in s:
+        s = s.replace(persist_filter_after_production, persist_filter, 1)
+    elif persist_filter_legacy in s:
+        s = s.replace(persist_filter_legacy, persist_filter, 1)
+    else:
+        raise SystemExit("admin-entitlement-overlay: profile persistence filter anchor not found")
+
+# Earlier production hardening scripts may already have removed this assignment
+# or changed its formatting. Remove any remaining promotion from profile state
+# without requiring one historical source spelling to exist.
+s, removed_profile_entitlement_assignments = re.subn(
+    r"^\s*verifiedEntitlementsRef\.current\s*=\s*(?:next|data)\.entitlements(?:\s*\|\|\s*\{\})?;\s*$",
+    "      // Paid entitlement state is updated only by server verification.",
+    s,
+    flags=re.MULTILINE,
+)
+if re.search(r"verifiedEntitlementsRef\.current\s*=\s*(?:next|data)\.entitlements", s):
+    raise SystemExit("profile entitlement state must never populate the server-verified cache")
+
+
+# Clear both sources in the actual signed-out / UID-reset branch.
+uid_reset = re.compile(
+    r"(if\s*\(!uid\)\s*\{[\s\S]*?verifiedEntitlementsRef\.current\s*=\s*null;)"
+)
+if "adminEntitlementsRef.current = null;" not in s:
+    s, reset_count = uid_reset.subn(
+        r"\1\n      adminEntitlementsRef.current = null;",
+        s,
+        count=1,
+    )
+    if reset_count != 1:
+        raise SystemExit("admin-entitlement-overlay: could not locate the UID reset branch")
+
 
 # Replace the entire verified-entitlement callback rather than matching a fragile
 # historical body. Keep the existing API contract and preserve support grants.
 setter_pattern = re.compile(
     r'  const setVerifiedEntitlements = useCallback\(\(entitlements\) => \{[\s\S]*?\n  \}, \[\]\);',
 )
-new_setter = '''  const setVerifiedEntitlements = useCallback((entitlements) => {
-    const fs = firestoreEntitlementsRef.current || {};
-    if (!entitlements) {
-      verifiedEntitlementsRef.current = null;
-      setDataRaw((current) => ({
-        ...current,
-        entitlements: mergeEntitlementSources(fs, adminEntitlementsRef.current),
-      }));
-      return;
+new_setter = '''  const setVerifiedEntitlements = useCallback((payload) => {
+    const purchase = payload?.purchaseEntitlements || payload || {};
+    if (payload?.adminEntitlements) {
+      adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(payload.adminEntitlements);
     }
-    const previous = verifiedEntitlementsRef.current || {};
+    const items = Array.isArray(purchase.items) ? purchase.items : null;
+    const hasActiveProduct = (productKey) => {
+      if (!items) return false;
+      return items.some((item) => {
+        if (item?.productKey !== productKey || item?.status !== "active") return false;
+        const expiry = item?.expiresAt ? Date.parse(String(item.expiresAt)) : NaN;
+        return Number.isFinite(expiry) && expiry > Date.now();
+      });
+    };
     const nextVerified = {
-      nutritionPro: entitlements.nutritionPro === undefined ? !!previous.nutritionPro : !!entitlements.nutritionPro,
-      trainingPro: entitlements.trainingPro === undefined ? !!previous.trainingPro : !!entitlements.trainingPro,
-      aiCoachPro: entitlements.aiCoachPro === undefined ? !!previous.aiCoachPro : !!entitlements.aiCoachPro,
-      proExpiresAt: entitlements.proExpiresAt ?? previous.proExpiresAt ?? null,
+      trainingPro: items ? hasActiveProduct("training_pro") : purchase.trainingPro === true,
+      nutritionPro: items ? hasActiveProduct("nutrition_pro") : purchase.nutritionPro === true,
+      aiCoachPro: items ? hasActiveProduct("ai_coach_pro") : purchase.aiCoachPro === true,
+      proExpiresAt: purchase.proExpiresAt || null,
+      items: items || [],
+      activeItems: Array.isArray(purchase.activeItems) ? purchase.activeItems : [],
     };
     verifiedEntitlementsRef.current = nextVerified;
     setDataRaw((current) => ({
       ...current,
-      entitlements: mergeEntitlementSources(
-        {
-          trainingPro: !!(fs.trainingPro || nextVerified.trainingPro),
-          nutritionPro: !!(fs.nutritionPro || nextVerified.nutritionPro),
-          aiCoachPro: !!(fs.aiCoachPro || nextVerified.aiCoachPro),
-          proExpiresAt: nextVerified.proExpiresAt || fs.proExpiresAt || null,
-        },
-        adminEntitlementsRef.current,
-      ),
+      googlePlayEntitlements: nextVerified,
+      entitlements: mergeEntitlementSources(nextVerified, adminEntitlementsRef.current),
     }));
   }, []);'''
 

@@ -48,7 +48,7 @@ async function poll() {
     const response = await fetch(FEED_URL, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) return;
     const payload = await response.json();
-    const events = (payload.events || []).filter((e) => e.purchase_token_present && e.purchase_state === "active");
+    const events = (payload.events || []).filter((e) => { const expiryMs = e?.expires_at ? Date.parse(String(e.expires_at)) : NaN; return !!e.purchase_token_present && e.purchase_state === "active" && Number.isFinite(expiryMs) && expiryMs > Date.now(); });
     if (!events.length) return;
     const lastId = Number(localStorage.getItem(STORAGE_KEY) || 0);
     const fresh = events.filter((e) => Number(e.id) > lastId).sort((a,b) => Number(a.id)-Number(b.id));

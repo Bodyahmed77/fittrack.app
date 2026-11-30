@@ -34,14 +34,25 @@ async function firestoreGetUser(token: string, uid: string) {
   const r = await fetch(`${FIRESTORE_BASE}/users/${encodeURIComponent(uid)}`, { headers: { Authorization: `Bearer ${token}` } }); if (r.status === 404) return null; if (!r.ok) throw new Error(`firestore_read_failed:${r.status}`); return r.json();
 }
 function normalizeSupportData(data: any) {
-  const value = data?.adminEntitlements && typeof data.adminEntitlements === "object" ? data.adminEntitlements : {};
-  const expiry = parseExpiry(value.proExpiresAt);
-  const active = expiry.valid && expiry.ms > Date.now();
+  const normalize = (value: any) => {
+    const expiry = parseExpiry(value?.proExpiresAt);
+    const active = expiry.valid && expiry.ms > Date.now();
+    return {
+      trainingPro: active && value?.trainingPro === true,
+      nutritionPro: active && value?.nutritionPro === true,
+      aiCoachPro: active && value?.aiCoachPro === true,
+      proExpiresAt: active ? expiry.raw : null,
+    };
+  };
+  const current = normalize(data?.adminEntitlements);
+  const legacy = normalize(data?.entitlements);
+  const expiryCandidates = [current.proExpiresAt, legacy.proExpiresAt].filter(Boolean);
+  expiryCandidates.sort((a, b) => parseExpiry(String(b)).ms - parseExpiry(String(a)).ms);
   return {
-    trainingPro: active && value.trainingPro === true,
-    nutritionPro: active && value.nutritionPro === true,
-    aiCoachPro: active && value.aiCoachPro === true,
-    proExpiresAt: active ? expiry.raw : null,
+    trainingPro: current.trainingPro || legacy.trainingPro,
+    nutritionPro: current.nutritionPro || legacy.nutritionPro,
+    aiCoachPro: current.aiCoachPro || legacy.aiCoachPro,
+    proExpiresAt: expiryCandidates[0] || null,
   };
 }
 function normalizePurchaseData(rows: any[]) {

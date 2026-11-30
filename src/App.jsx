@@ -9831,6 +9831,7 @@ function PaywallScreen({ data, setData, back, showToast, params = {} }) {
         };
       }
       await setData(next);
+      window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
       showToast(
         ar
           ? "تم استرجاع اشتراكك بنجاح!"

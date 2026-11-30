@@ -66,7 +66,9 @@ assert(adminClient.includes("body: message"), "admin notification payload must m
 
 assert(app.includes("FIFTYFIT_ADMIN_DASHBOARD_V1"), "lazy admin dashboard integration missing");
 assert(app.includes("FIFTYFIT_ACCOUNT_RECOVERY_V1"), "account recovery hardening is missing from transformed App source");
-assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");\nassert(app.includes("package=com.bodyahmed77.fiftyfit"), "Google Play subscription management link must use the production package ID");\nassert(!app.includes("package=com.fittrack.app"), "Google Play subscription management still targets the retired package ID");
+assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");
+assert(app.includes("package=com.bodyahmed77.fiftyfit"), "Google Play subscription management link must use the production package ID");
+assert(!app.includes("package=com.fittrack.app"), "Google Play subscription management still targets the retired package ID");
 assert(main.includes("function StartupGate"), "startup gate is missing");
 assert(!/^\s*import\s+\{[^}]*Keyboard[^}]*\}\s+from\s+[\"']@capacitor\/keyboard[\"'];?/m.test(main), "Capacitor Keyboard must not be statically imported at app startup");
 assert(main.includes('import("@capacitor/keyboard")'), "Capacitor Keyboard native import must remain lazy");

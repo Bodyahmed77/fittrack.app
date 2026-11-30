@@ -39,6 +39,7 @@ const validSupport = (raw) => {
     aiCoachPro: active && value.aiCoachPro === true,
   };
 };
+const paidVerified = (u) => dataOf(u)?.paidEntitlements?.source === "supabase_entitlements" && !!dataOf(u)?.paidEntitlements?.checkedAt;
 const effectivePro = (u) => {
   const data = dataOf(u), paid = data.paidEntitlements || {}, support = validSupport(data.adminEntitlements);
   return {
@@ -51,7 +52,18 @@ const hasPro = (u) => { const e = effectivePro(u); return !!(e.trainingPro || e.
 const hasRequest = (u) => !!(dataOf(u)?.trainingPlanRequestedAt || dataOf(u)?.nutritionPlanRequestedAt);
 const requestType = (u) => dataOf(u)?.nutritionPlanRequestedAt ? "Nutrition plan" : "Training plan";
 const requestAt = (u) => dataOf(u)?.nutritionPlanRequestedAt || dataOf(u)?.trainingPlanRequestedAt || "";
-const badges = (u) => { const e = effectivePro(u); return [e.trainingPro && "Training Pro", e.nutritionPro && "Nutrition Pro", e.aiCoachPro && "AI Coach"].filter(Boolean); };
+const badges = (u) => {
+  const data = dataOf(u), paid = data.paidEntitlements || {}, support = validSupport(data.adminEntitlements);
+  const out = [];
+  if (paid.trainingPro) out.push("Training Pro · Google Play");
+  if (paid.nutritionPro) out.push("Nutrition Pro · Google Play");
+  if (paid.aiCoachPro) out.push("AI Coach · Google Play");
+  if (support.trainingPro) out.push("Training Pro · Admin grant");
+  if (support.nutritionPro) out.push("Nutrition Pro · Admin grant");
+  if (support.aiCoachPro) out.push("AI Coach · Admin grant");
+  if (!paidVerified(u)) out.push("Paid status not verified");
+  return out;
+};
 
 function injectStyle() {
   if (document.getElementById("ffcc-v3-style")) return;
@@ -108,10 +120,10 @@ async function renderOverview() {
 
 async function renderUsers() {
   const body = bodyFor(frame("Users", "CUSTOMER SUPPORT", "Search the server-mediated customer set and hand off to the full plan workspace.", `<button class="ff3-btn" data-refresh>Refresh</button><button class="ff3-btn" data-export>Export CSV</button><button class="ff3-btn primary" data-open-builder>Full plan builder</button>`));
-  body.innerHTML = `<div class="ff3-toolbar"><div class="ff3-search"><input id="ff3-user-search" class="ff3-input" placeholder="Search name, email, phone, or UID" /></div><select id="ff3-user-filter" class="ff3-select" style="width:190px"><option value="all">All users</option><option value="pro">Pro users</option><option value="free">Free users</option><option value="requests">Plan requests</option><option value="training">Training Pro</option><option value="nutrition">Nutrition Pro</option><option value="ai">AI Coach Pro</option></select></div><div id="ff3-users" class="ff3-list"><div class="ff3-empty">Loading…</div></div>`;
+  body.innerHTML = `<div class="ff3-toolbar"><div class="ff3-search"><input id="ff3-user-search" class="ff3-input" placeholder="Search name, email, phone, or UID" /></div><select id="ff3-user-filter" class="ff3-select" style="width:190px"><option value="all">All users</option><option value="pro">Pro users</option><option value="free">Verified Free users</option><option value="unverified">Paid status unverified</option><option value="requests">Plan requests</option><option value="training">Training Pro</option><option value="nutrition">Nutrition Pro</option><option value="ai">AI Coach Pro</option></select></div><div id="ff3-users" class="ff3-list"><div class="ff3-empty">Loading…</div></div>`;
   try {
     await fetchUsers();
-    const draw = () => { let rows = [...state.users]; const f = document.getElementById("ff3-user-filter").value; const q = document.getElementById("ff3-user-search").value.trim().toLowerCase(); if (f === "pro") rows = rows.filter(hasPro); if (f === "free") rows = rows.filter((u) => !hasPro(u)); if (f === "requests") rows = rows.filter(hasRequest); if (f === "training") rows = rows.filter((u) => !!effectivePro(u).trainingPro); if (f === "nutrition") rows = rows.filter((u) => !!effectivePro(u).nutritionPro); if (f === "ai") rows = rows.filter((u) => !!effectivePro(u).aiCoachPro); if (q) rows = rows.filter((u) => [u.uid, nameOf(u), emailOf(u), dataOf(u)?.account?.phone || ""].some((v) => String(v).toLowerCase().includes(q))); rows = rows.slice(0, 300); const host = document.getElementById("ff3-users"); host.innerHTML = rows.length ? rows.map((u) => `<div class="ff3-row"><div class="ff3-avatar">${esc(nameOf(u).slice(0,1).toUpperCase())}</div><div class="ff3-main"><b>${esc(nameOf(u))}</b><span>${esc(emailOf(u) || "No email")} · ${esc(dataOf(u)?.account?.phone || "No phone")}</span><span>${badges(u).map((x) => `<span class="ff3-chip gold">${esc(x)}</span>`).join("")}${hasRequest(u) ? `<span class="ff3-chip gold">${esc(requestType(u))} requested</span>` : ""}</span></div><button class="ff3-btn" data-open-user="${esc(u.uid)}">Open</button></div>`).join("") : '<div class="ff3-empty">No users match.</div>'; document.querySelectorAll("[data-open-user]").forEach((b) => b.onclick = () => legacyCustomers(b.dataset.openUser)); countBadge(state.users.filter(hasRequest).length); };
+    const draw = () => { let rows = [...state.users]; const f = document.getElementById("ff3-user-filter").value; const q = document.getElementById("ff3-user-search").value.trim().toLowerCase(); if (f === "pro") rows = rows.filter(hasPro); if (f === "free") rows = rows.filter((u) => paidVerified(u) && !hasPro(u)); if (f === "unverified") rows = rows.filter((u) => !paidVerified(u)); if (f === "requests") rows = rows.filter(hasRequest); if (f === "training") rows = rows.filter((u) => !!effectivePro(u).trainingPro); if (f === "nutrition") rows = rows.filter((u) => !!effectivePro(u).nutritionPro); if (f === "ai") rows = rows.filter((u) => !!effectivePro(u).aiCoachPro); if (q) rows = rows.filter((u) => [u.uid, nameOf(u), emailOf(u), dataOf(u)?.account?.phone || ""].some((v) => String(v).toLowerCase().includes(q))); rows = rows.slice(0, 300); const host = document.getElementById("ff3-users"); host.innerHTML = rows.length ? rows.map((u) => `<div class="ff3-row"><div class="ff3-avatar">${esc(nameOf(u).slice(0,1).toUpperCase())}</div><div class="ff3-main"><b>${esc(nameOf(u))}</b><span>${esc(emailOf(u) || "No email")} · ${esc(dataOf(u)?.account?.phone || "No phone")}</span><span>${badges(u).map((x) => `<span class="ff3-chip gold">${esc(x)}</span>`).join("")}${hasRequest(u) ? `<span class="ff3-chip gold">${esc(requestType(u))} requested</span>` : ""}</span></div><button class="ff3-btn" data-open-user="${esc(u.uid)}">Open</button></div>`).join("") : '<div class="ff3-empty">No users match.</div>'; document.querySelectorAll("[data-open-user]").forEach((b) => b.onclick = () => legacyCustomers(b.dataset.openUser)); countBadge(state.users.filter(hasRequest).length); };
     document.getElementById("ff3-user-search").oninput = draw; document.getElementById("ff3-user-filter").onchange = draw; document.querySelector("[data-refresh]").onclick = async () => { await fetchUsers(); draw(); }; document.querySelector("[data-open-builder]").onclick = () => legacyCustomers(); document.querySelector("[data-export]").onclick = () => exportCSV(state.users); draw();
   } catch (e) { document.getElementById("ff3-users").innerHTML = `<div class="ff3-note">${esc(e.message || e)}</div>`; }
 }

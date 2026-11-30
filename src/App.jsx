@@ -12937,8 +12937,23 @@ export default function GymApp() {
           aiCoachPro: supportActive && support.aiCoachPro === true,
           proExpiresAt: supportActive ? support.proExpiresAt : null,
         };
+        // FIFTYFIT_LOCAL_EXPIRY_EFFECTIVE_ACCESS_V1: the app setter consumes top-level effective flags.
+        // Recompute them locally so an expired paid grant is removed immediately,
+        // while a still-valid, independent admin support grant remains effective.
+        const effectiveEntitlements = {
+          trainingPro: paidFlags.trainingPro || nextSupport.trainingPro,
+          nutritionPro: paidFlags.nutritionPro || nextSupport.nutritionPro,
+          aiCoachPro: paidFlags.aiCoachPro || nextSupport.aiCoachPro,
+        };
+        const effectiveExpiryCandidates = [latestPaidExpiry, nextSupport.proExpiresAt]
+          .filter((value) => isFutureExpiry(value));
+        const latestEffectiveExpiry = effectiveExpiryCandidates.sort(
+          (a, b) => parseExpiryMs(b) - parseExpiryMs(a),
+        )[0] || null;
         const updatedSnapshot = {
           ...snapshot,
+          ...effectiveEntitlements,
+          proExpiresAt: latestEffectiveExpiry,
           purchaseEntitlements: {
             ...(snapshot?.purchaseEntitlements || {}),
             ...paidFlags,
@@ -13030,6 +13045,9 @@ export default function GymApp() {
           }
         }
       } catch (error) {
+        // FIFTYFIT_PLAY_STORE_REVALIDATION_EXCEPTION_RETRY_V1: allow the next
+        // foreground event to retry after BillingClient rejects unexpectedly.
+        lastPlayStoreSyncAt = Date.now() - PLAY_STORE_REVALIDATION_COOLDOWN_MS;
         console.warn("[Entitlements] Play store revalidation unavailable", error?.code || error?.message);
       } finally {
         playStoreSyncInFlight = false;

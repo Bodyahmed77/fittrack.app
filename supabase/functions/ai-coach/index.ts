@@ -78,14 +78,16 @@ async function lookupAdminAiPro(uid: string, firebaseToken: string) {
     if (!response.ok) return false;
     const body = await response.json();
     const fields = body?.fields || {};
-    const admin = fields?.adminEntitlements?.mapValue?.fields || {};
-    const ai = firestoreBool(admin?.aiCoachPro);
-    const expiresAt = firestoreString(admin?.proExpiresAt);
-    if (!isActiveExpiry(expiresAt)) {
-      ADMIN_CACHE.set(uid, { value: false, expiresAt: Date.now() + 30000 });
-      return false;
-    }
-    const value = ai;
+    // Support grants may exist in the current adminEntitlements map or in
+    // the legacy entitlements map. Each source must carry its own valid future
+    // expiry; a raw boolean is never sufficient to grant AI Coach Pro.
+    const grantSources = [
+      fields?.adminEntitlements?.mapValue?.fields || {},
+      fields?.entitlements?.mapValue?.fields || {},
+    ];
+    const value = grantSources.some((grant) =>
+      firestoreBool(grant?.aiCoachPro) && isActiveExpiry(firestoreString(grant?.proExpiresAt))
+    );
     ADMIN_CACHE.set(uid, { value, expiresAt: Date.now() + 30000 });
     return value;
   } catch (e) {

@@ -13011,6 +13011,7 @@ export default function GymApp() {
           console.warn("[Entitlements] Play renewal query failed", result.error?.code || result.error?.message);
         } else if (!cancelled && !result?.preview && !result?.unsupported) {
           const records = Array.isArray(result?.purchases) ? result.purchases : [];
+          let verificationFailed = false;
           for (const record of records) {
             if (cancelled) break;
             try {
@@ -13020,8 +13021,12 @@ export default function GymApp() {
                 record.result || record,
               );
             } catch (error) {
+              verificationFailed = true;
               console.warn("[Entitlements] Play renewal revalidation failed", record?.productId, error?.code || error?.message);
             }
+          }
+          if (verificationFailed) {
+            lastPlayStoreSyncAt = Date.now() - PLAY_STORE_REVALIDATION_COOLDOWN_MS;
           }
         }
       } catch (error) {

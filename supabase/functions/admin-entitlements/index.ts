@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json(req, 405, { error: "method_not_allowed" });
   try {
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return json(req, 503, { error: "backend_not_configured" });
-    const match = (req.headers.get("Authorization") || "").match(/^Bearer\\s+(.+)$/i);
+    const match = (req.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i);
     if (!match) return json(req, 401, { error: "missing_authorization" });
     const firebaseToken = match[1].trim();
     const callerUid = await verifyFirebaseIdToken(firebaseToken);

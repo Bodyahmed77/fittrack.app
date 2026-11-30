@@ -239,8 +239,11 @@ jobs:
           assert 'assembleRelease' in text and 'bundleRelease' in text
           assert 'FiftyFitBillingPlugin.java' in text
           assert 'bundletool-all-1.18.3.jar' in text
+          assert 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' in text
           assert 'dump manifest' in text
-          assert 'android:targetSdkVersion="36"' in text
+          assert "targetSdkVersion') == '36'" in text
+          assert 'android.hardware.touchscreen' in text and 'android.hardware.faketouch' in text
+          assert 'android.software.leanback' in text
           assert 'C6:2C:4D:0C:0A:E9:64:62:08:87:E4:64:83:5D:E5:19:68:42:13:1B' in text
           print('Android release workflow sanity passed')
           PY

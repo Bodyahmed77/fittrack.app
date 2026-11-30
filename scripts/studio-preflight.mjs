@@ -82,7 +82,7 @@ const serverDeleteIndex = app.indexOf("await deleteAccountServerData();");
 const notificationDeleteIndex = app.indexOf("await deleteUserFirestoreNotifications(firebaseUser.uid);");
 const profileDeleteIndex = app.indexOf('await deleteDoc(doc(db, "users", firebaseUser.uid));');
 const authDeleteIndex = app.indexOf("await deleteUser(firebaseUser);");
-assert(serverDeleteIndex >= 0 && notificationDeleteIndex > serverDeleteIndex && profileDeleteIndex > notificationDeleteIndex && authDeleteIndex > profileDeleteIndex, "account deletion order must clean server data, notification subcollection, profile, then Firebase Auth");
+assert(notificationDeleteIndex >= 0 && serverDeleteIndex > notificationDeleteIndex && profileDeleteIndex > serverDeleteIndex && authDeleteIndex > profileDeleteIndex, "account deletion order must clean notification subcollection, server data, profile, then Firebase Auth");
 assert(deleteAccountFunction.includes("payload.auth_time"), "delete-account backend must inspect Firebase authentication time");
 assert(deleteAccountFunction.includes("nowSeconds - identity.authTime > 300"), "delete-account backend must reject Firebase ID tokens older than five minutes");
 assert(deleteAccountFunction.includes("identity.authTime > nowSeconds + 60"), "delete-account backend must reject future authentication timestamps");

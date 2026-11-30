@@ -74,6 +74,11 @@ jobs:
           node --check admin/publish-any-plan.js
           node --check admin/command-center-v3.js
           node --check docs/admin/boot.js
+          node --check admin/boot.js
+          node --check admin/boot-v2.js
+          node --check admin/command-center-v3.js
+          node --check admin/runtime-enhancements.js
+          node --check admin/notifications.js
 
       - name: Validate public Pages source routes
         run: |

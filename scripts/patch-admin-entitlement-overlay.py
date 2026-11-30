@@ -117,12 +117,12 @@ s = replace_once(
 # or changed its formatting. Remove any remaining promotion from profile state
 # without requiring one historical source spelling to exist.
 s, removed_profile_entitlement_assignments = re.subn(
-    r"^\\s*verifiedEntitlementsRef\\.current\\s*=\\s*(?:next|data)\\.entitlements(?:\\s*\\|\\|\\s*\\{\\})?;\\s*$",
+    r"^\s*verifiedEntitlementsRef\.current\s*=\s*(?:next|data)\.entitlements(?:\s*\|\|\s*\{\})?;\s*$",
     "      // Paid entitlement state is updated only by server verification.",
     s,
     flags=re.MULTILINE,
 )
-if re.search(r"verifiedEntitlementsRef\\.current\\s*=\\s*(?:next|data)\\.entitlements", s):
+if re.search(r"verifiedEntitlementsRef\.current\s*=\s*(?:next|data)\.entitlements", s):
     raise SystemExit("profile entitlement state must never populate the server-verified cache")
 
 

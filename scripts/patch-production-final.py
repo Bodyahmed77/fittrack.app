@@ -151,7 +151,8 @@ def patch(s):
           ([key]) =>
             key !== "customTrainingPlan" &&
             key !== "customNutritionPlan" &&
-            key !== "entitlements",
+            key !== "entitlements" &&
+            key !== "adminEntitlements",
         ),
       );''',
         "safe profile persistence",

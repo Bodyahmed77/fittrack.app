@@ -246,15 +246,31 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
             'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' \
             -o "$BUNDLETOOL"
+          echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  '"$BUNDLETOOL" | sha256sum -c -
           java -jar "$BUNDLETOOL" dump manifest \
             --bundle=release-artifacts/fifty-fit-release.aab \
             --module=base > release-artifacts/ANDROID_MANIFEST.xml
 
-          grep -q 'package="com.bodyahmed77.fiftyfit"' release-artifacts/ANDROID_MANIFEST.xml
-          grep -q 'android:targetSdkVersion="36"' release-artifacts/ANDROID_MANIFEST.xml
-          grep -q 'android:name="android.hardware.touchscreen" android:required="false"' release-artifacts/ANDROID_MANIFEST.xml
-          grep -q 'android:name="android.hardware.faketouch" android:required="false"' release-artifacts/ANDROID_MANIFEST.xml
-          grep -q 'android:name="android.software.leanback" android:required="false"' release-artifacts/ANDROID_MANIFEST.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('release-artifacts/ANDROID_MANIFEST.xml').getroot()
+          android = '{http://schemas.android.com/apk/res/android}'
+          assert root.attrib.get('package') == 'com.bodyahmed77.fiftyfit', root.attrib
+          sdk = root.find('uses-sdk')
+          assert sdk is not None, 'uses-sdk missing from packaged AAB manifest'
+          assert sdk.attrib.get(android + 'targetSdkVersion') == '36', sdk.attrib
+          features = {
+              element.attrib.get(android + 'name'): element.attrib.get(android + 'required', 'true')
+              for element in root.findall('uses-feature')
+          }
+          for feature in (
+              'android.hardware.touchscreen',
+              'android.hardware.faketouch',
+              'android.software.leanback',
+          ):
+              assert features.get(feature) == 'false', f'{feature} must be optional: {features}'
+          print('Packaged AAB manifest package, target SDK, and optional device features passed')
+          PY
 
           jarsigner -verify -verbose -certs release-artifacts/fifty-fit-release.aab \
             > release-artifacts/AAB_SIGNATURE.txt 2>&1

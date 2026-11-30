@@ -58,6 +58,9 @@ jobs:
       - name: Validate Python scripts
         run: python3 -m py_compile scripts/*.py
 
+      - name: Validate admin entitlement source of truth
+        run: python3 scripts/validate-admin-entitlement-source.py
+
       - name: Validate nutrition macro math
         run: python3 scripts/validate-nutrition-macro-math.py
 
@@ -177,7 +180,6 @@ jobs:
         run: |
           set -euo pipefail
           npx cap sync android
-          python3 scripts/patch-android-device-compatibility.py
           python3 scripts/patch-capacitor-billing-pbl.py
           python3 scripts/inject-fiftyfit-billing-v2.py
           python3 scripts/apply-billing-main-thread.py
@@ -189,9 +191,6 @@ jobs:
       - name: Validate first-party Play Billing bridge
         run: |
           set -euo pipefail
-          grep -q 'FIFTYFIT_DEVICE_COMPATIBILITY_V1' android/app/src/main/AndroidManifest.xml
-          grep -q 'android.hardware.touchscreen' android/app/src/main/AndroidManifest.xml
-          grep -q 'android.hardware.faketouch' android/app/src/main/AndroidManifest.xml
           grep -q 'FIFTYFIT_NATIVE_BILLING_V7' android/app/src/main/java/com/bodyahmed77/fiftyfit/billing/FiftyFitBillingPlugin.java
           grep -q 'FIFTYFIT_BILLING_MAIN_THREAD_V1' android/app/src/main/java/com/bodyahmed77/fiftyfit/billing/FiftyFitBillingPlugin.java
           grep -q 'runOnUiThread' android/app/src/main/java/com/bodyahmed77/fiftyfit/billing/FiftyFitBillingPlugin.java

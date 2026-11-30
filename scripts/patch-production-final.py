@@ -288,12 +288,9 @@ def patch(s):
             result?.productId || productKey,
             result?.result,
           );
-          setVerifiedEntitlements({
-            trainingPro: planId === "training" || planId === "both",
-            nutritionPro: planId === "nutrition" || planId === "both",
-            aiCoachPro: planId === "ai",
-            proExpiresAt: serverVerification?.expiresAt || null,
-          });''',
+          if (serverVerification?.ok === true) {
+            window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
+          }''',
         "purchase verification",
     )
     s = s.replace(

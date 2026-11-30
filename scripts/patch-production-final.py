@@ -225,10 +225,11 @@ def patch(s):
         "root data gate",
     )
 
-    # Empty Play restore must not erase a valid admin/Firestore entitlement.
-    s = require_replace(
-        s,
-        '''        if (!records.length) {
+    # Empty Play restore is server-authoritative. Keep compatibility with the
+    # historical source block, but never let a client Play query write Pro/Free.
+    empty_restore_marker = "FIFTYFIT_SERVER_LEDGER_EMPTY_RESTORE_V1"
+    if empty_restore_marker not in s:
+        old_empty_restore = '''        if (!records.length) {
           // An empty real Play query means there are no active purchases.
           // Preview/unsupported results are not authoritative and must not wipe offline state.
           if (result?.preview || result?.unsupported) return;
@@ -239,14 +240,20 @@ def patch(s):
             proExpiresAt: null,
           });
           return;
-        }''',
-        '''        if (!records.length) {
+        }'''
+        safe_empty_restore = '''        if (!records.length) {
+          // FIFTYFIT_SERVER_LEDGER_EMPTY_RESTORE_V1
           if (result?.preview || result?.unsupported) return;
-          setVerifiedEntitlements(null);
+          window.dispatchEvent(new Event("fiftyfit-refresh-entitlements"));
           return;
-        }''',
-        "empty Play restore",
-    )
+        }'''
+        if old_empty_restore in s:
+            s = s.replace(old_empty_restore, safe_empty_restore, 1)
+        elif "setVerifiedEntitlements(null);" in s:
+            raise SystemExit("production-final: stale client-side entitlement clear remains in empty restore")
+        else:
+            raise SystemExit("production-final: unrecognized empty Play restore implementation")
+
 
     # Capture real expiry from the backend during automatic restore.
     auto_old = '''            await registerServerEntitlement(
@@ -345,28 +352,28 @@ def patch(s):
     if screen not in s:
         s = require_replace(s, marker, screen + marker, "data error screen")
 
-    # Ensure a common Pro expiry watchdog always runs.
-    if 'FIFTYFIT_PRO_EXPIRY_WATCHDOG_V2' not in s:
+    # Schedule a server entitlement refresh at the known effective expiry.
+    # The client never clears paid/support access locally.
+    if 'FIFTYFIT_PRO_EXPIRY_WATCHDOG_V3' not in s:
         anchor = '  const showToast = useCallback((msg, duration = 2200) => {'
-        watchdog = '''  /* FIFTYFIT_PRO_EXPIRY_WATCHDOG_V2 */
+        watchdog = '''  /* FIFTYFIT_PRO_EXPIRY_WATCHDOG_V3 */
   useEffect(() => {
-    const check = () => {
-      const expiry = String(data.entitlements?.proExpiresAt || "").trim();
-      if (!expiry) return;
-      const ms = /^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)
-        ? Date.parse(`${expiry}T23:59:59.999`)
-        : Date.parse(expiry);
-      if (Number.isFinite(ms) && ms <= Date.now()) {
-        setVerifiedEntitlements(null);
-      }
-    };
-    check();
-    const timer = window.setInterval(check, 60 * 1000);
-    return () => window.clearInterval(timer);
-  }, [data.entitlements?.proExpiresAt, setVerifiedEntitlements]);
+    const expiry = String(data.entitlements?.proExpiresAt || "").trim();
+    if (!expiry) return;
+    const ms = /^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)
+      ? Date.parse(`${expiry}T23:59:59.999Z`)
+      : Date.parse(expiry);
+    if (!Number.isFinite(ms)) return;
+    const timer = window.setTimeout(
+      () => window.dispatchEvent(new Event("fiftyfit-refresh-entitlements")),
+      Math.max(0, ms - Date.now() + 1500),
+    );
+    return () => window.clearTimeout(timer);
+  }, [data.entitlements?.proExpiresAt]);
 
 '''
-        s = require_replace(s, anchor, watchdog + anchor, "expiry watchdog")
+        s = require_replace(s, anchor, watchdog + anchor, "server entitlement expiry refresh")
+
 
     if 'FIFTYFIT_PRODUCTION_FINAL_V1' not in s:
         s = '/* FIFTYFIT_PRODUCTION_FINAL_V1 */\n' + s

@@ -101,6 +101,18 @@ assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening
 assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEntitlements"), "app must hydrate authoritative entitlements");
 assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
 assert(app.includes("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1"), "verified Play renewal revalidation must remain in canonical App source");
+assert(
+  app.includes("FIFTYFIT_LOCAL_EXPIRY_EFFECTIVE_ACCESS_V1") &&
+    app.includes("trainingPro: paidFlags.trainingPro || nextSupport.trainingPro") &&
+    app.includes("nutritionPro: paidFlags.nutritionPro || nextSupport.nutritionPro") &&
+    app.includes("aiCoachPro: paidFlags.aiCoachPro || nextSupport.aiCoachPro"),
+  "local subscription expiry must recompute top-level effective access without conflating paid and support sources",
+);
+assert(
+  app.includes("FIFTYFIT_PLAY_STORE_REVALIDATION_EXCEPTION_RETRY_V1") &&
+    app.includes('lastPlayStoreSyncAt = Date.now() - PLAY_STORE_REVALIDATION_COOLDOWN_MS;'),
+  "Play store unexpected errors must be retryable on the next foreground event",
+);
 assert(app.includes("deleteUserFirestoreNotifications"), "account deletion must clean the user's Firestore notification subcollection");
 assert(app.includes("fetchServerEntitlements"), "app must hydrate its server-authoritative entitlement state");
 assert(app.includes("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1")

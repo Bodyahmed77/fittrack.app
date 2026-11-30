@@ -29,7 +29,7 @@ jobs:
           CANONICAL='6c9d2090f581d2ecc0e6a653379b81499361ad35'
           app=Path('src/App.jsx')
           current=app.read_text(encoding='utf-8') if app.exists() else ''
-          if len(current) < 100000 or 'function PaywallScreen' not in current or 'function App(' not in current:
+          if len(current) < 100000 or 'function PaywallScreen(' not in current or 'export default function GymApp(' not in current:
               current=subprocess.check_output(['git','show',f'{CANONICAL}:src/App.jsx'],text=True)
               app.write_text(current,encoding='utf-8')
               print('Restored canonical App.jsx')
@@ -105,6 +105,10 @@ jobs:
           assert 'onClick={restore}' in app.read_text(encoding='utf-8')
           assert 'const purchaseResult = await withPurchaseTimeout((async () =>' in billing.read_text(encoding='utf-8')
           assert 'return purchaseResult;' in billing.read_text(encoding='utf-8')
+          repaired = app.read_text(encoding='utf-8')
+          assert 'FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1' in repaired, 'Verified Play renewal revalidation missing'
+          assert 'deleteUserFirestoreNotifications' in repaired, 'Account notification deletion helper import/use missing'
+          assert 'fetchServerEntitlements' in repaired, 'Server-authoritative subscription hydration missing'
           print('Canonical App and Billing source repair verified')
           PY
 

@@ -25,6 +25,7 @@ export const PRO_AI_MESSAGES_PER_DAY = 50;
 export const AI_COACH_ENDPOINT = "https://zemqiedqcujevyewfpld.supabase.co/functions/v1/ai-coach";
 export const AI_REPORT_ENDPOINT = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_AI_REPORT_ENDPOINT) || (AI_COACH_ENDPOINT || "").replace("/functions/v1/ai-coach", "/functions/v1/ai-report");
 export const VERIFY_PURCHASE_ENDPOINT = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_VERIFY_PURCHASE_ENDPOINT) || (AI_COACH_ENDPOINT || "").replace("/functions/v1/ai-coach", "/functions/v1/verify-purchase");
+export const USER_ENTITLEMENTS_ENDPOINT = (AI_COACH_ENDPOINT || "").replace("/functions/v1/ai-coach", "/functions/v1/admin-entitlements");
 export const SUPABASE_ANON_KEY = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) || "";
 
 // These are no longer hard-coded regional prices. The source of truth on

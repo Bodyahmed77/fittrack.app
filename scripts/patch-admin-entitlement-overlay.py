@@ -34,6 +34,15 @@ function normalizeAdminEntitlementOverlay(raw) {
   return { trainingPro, nutritionPro, aiCoachPro, proExpiresAt };
 }
 
+function adminSupportExpiryMillis(raw) {
+  const value = raw == null ? "" : String(raw).trim();
+  if (!value) return NaN;
+  const ms = /^\\d{4}-\\d{2}-\\d{2}$/.test(value)
+    ? Date.parse(`${value}T23:59:59.999Z`)
+    : Date.parse(value);
+  return Number.isFinite(ms) ? ms : NaN;
+}
+
 function mergeEntitlementSources(base, admin) {
   const paid = base && typeof base === "object" ? base : {};
   const support = normalizeAdminEntitlementOverlay(admin);
@@ -63,7 +72,37 @@ if "const adminEntitlementsRef = useRef(null);" not in s:
     s = replace_once(
         s,
         "  const firestoreEntitlementsRef = useRef(null);",
-        "  const firestoreEntitlementsRef = useRef(null);\n  const adminEntitlementsRef = useRef(null);",
+        """  const firestoreEntitlementsRef = useRef(null);
+  const adminEntitlementsRef = useRef(null);
+  const adminEntitlementTimerRef = useRef(null);
+  const scheduleAdminEntitlementExpiry = (expiryMs) => {
+    if (adminEntitlementTimerRef.current) clearTimeout(adminEntitlementTimerRef.current);
+    adminEntitlementTimerRef.current = null;
+    if (!Number.isFinite(expiryMs) || expiryMs <= Date.now()) return;
+    const delay = Math.max(0, Math.min(expiryMs - Date.now() + 25, 2147480000));
+    adminEntitlementTimerRef.current = setTimeout(() => {
+      const normalized = normalizeAdminEntitlementOverlay(adminEntitlementsRef.current);
+      adminEntitlementsRef.current = normalized;
+      const fs = firestoreEntitlementsRef.current || {};
+      const verified = verifiedEntitlementsRef.current || {};
+      const base = {
+        trainingPro: !!(fs.trainingPro || verified.trainingPro),
+        nutritionPro: !!(fs.nutritionPro || verified.nutritionPro),
+        aiCoachPro: !!(fs.aiCoachPro || verified.aiCoachPro),
+        proExpiresAt: verified.proExpiresAt || fs.proExpiresAt || null,
+      };
+      setDataRaw((current) => ({
+        ...current,
+        entitlements: mergeEntitlementSources(base, normalized),
+      }));
+      const nextExpiryMs = adminSupportExpiryMillis(normalized.proExpiresAt);
+      if (Number.isFinite(nextExpiryMs) && nextExpiryMs > Date.now()) {
+        scheduleAdminEntitlementExpiry(nextExpiryMs);
+      } else {
+        adminEntitlementTimerRef.current = null;
+      }
+    }, delay);
+  };""",
         "admin entitlement ref",
     )
 
@@ -71,7 +110,7 @@ if "adminEntitlementsRef.current = null;" not in s:
     s = replace_once(
         s,
         "      firestoreEntitlementsRef.current = null;\n      setLoadError(null);",
-        "      firestoreEntitlementsRef.current = null;\n      adminEntitlementsRef.current = null;\n      setLoadError(null);",
+        "      firestoreEntitlementsRef.current = null;\n      adminEntitlementsRef.current = null;\n      if (adminEntitlementTimerRef.current) clearTimeout(adminEntitlementTimerRef.current);\n      adminEntitlementTimerRef.current = null;\n      setLoadError(null);",
         "admin entitlement reset",
     )
 
@@ -84,8 +123,17 @@ if "adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(parsed.admin
         raise SystemExit("admin-entitlement-overlay: snapshot entitlement source anchor not found")
     s = s.replace(
         capture_anchor,
-        capture_anchor + "\n        adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(parsed.adminEntitlements);",
+        capture_anchor + "\n        adminEntitlementsRef.current = normalizeAdminEntitlementOverlay(parsed.adminEntitlements);\n        scheduleAdminEntitlementExpiry(adminSupportExpiryMillis(adminEntitlementsRef.current.proExpiresAt));",
         1,
+    )
+
+# Clear a pending timer when the signed-in user changes or the hook unmounts.
+if "return () => { if (adminEntitlementTimerRef.current)" not in s:
+    s = replace_once(
+        s,
+        "    return () => { unsub(); unsubNotifications(); };",
+        "    return () => { if (adminEntitlementTimerRef.current) clearTimeout(adminEntitlementTimerRef.current); adminEntitlementTimerRef.current = null; unsub(); unsubNotifications(); };",
+        "support expiry timer cleanup",
     )
 
 if "merged.entitlements = mergeEntitlementSources(merged.entitlements, adminEntitlementsRef.current);" not in s:

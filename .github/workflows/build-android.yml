@@ -205,6 +205,24 @@ jobs:
           ! grep -q 'com.fittrack.app' src/App.jsx
           grep -q 'com.bodyahmed77.fiftyfit' src/App.jsx
 
+      - name: Smoke-test deployed Edge Function authentication boundaries
+        run: |
+          set -euo pipefail
+          BASE='https://zemqiedqcujevyewfpld.supabase.co/functions/v1'
+          for FUNCTION in admin-api admin-entitlements verify-purchase ai-coach delete-account; do
+            BODY_FILE="$RUNNER_TEMP/edge-${FUNCTION}.json"
+            STATUS=$(curl --silent --show-error --max-time 20 --output "$BODY_FILE" --write-out '%{http_code}' \
+              --request POST "$BASE/$FUNCTION" \
+              --header 'Content-Type: application/json' \
+              --data '{}')
+            if [ "$STATUS" != "401" ]; then
+              echo "Expected unauthenticated $FUNCTION to return HTTP 401; received $STATUS"
+              cat "$BODY_FILE"
+              exit 1
+            fi
+            echo "$FUNCTION unauthenticated request correctly rejected (HTTP 401)"
+          done
+
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 

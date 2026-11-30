@@ -100,6 +100,9 @@ assert(verifyPurchase.includes("expiryMs <= Date.now()"), "purchase verification
 assert(app.includes("FIFTYFIT_PRODUCTION_FINAL_V1"), "production final hardening is missing from transformed App source");
 assert(app.includes("USER_ENTITLEMENTS_ENDPOINT") && app.includes("fetchServerEntitlements"), "app must hydrate authoritative entitlements");
 assert(app.includes("scheduleAtNextExpiry"), "app must refresh entitlement state at expiry");
+assert(app.includes("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1"), "verified Play renewal revalidation must remain in canonical App source");
+assert(app.includes("deleteUserFirestoreNotifications"), "account deletion must clean the user's Firestore notification subcollection");
+assert(app.includes("fetchServerEntitlements"), "app must hydrate its server-authoritative entitlement state");
 assert(app.includes("FIFTYFIT_PLAY_STORE_RENEWAL_REVALIDATION_V1")
   && app.includes("PLAY_STORE_REVALIDATION_COOLDOWN_MS")
   && app.includes("syncPlayStoreAndRefresh(true)")

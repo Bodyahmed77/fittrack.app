@@ -14,10 +14,10 @@
   "dependencies": {
     "@capacitor-community/in-app-review": "^7.1.0",
     "@capacitor-firebase/authentication": "^7.5.0",
-    "@capacitor/android": "^7.6.8",
+    "@capacitor/android": "^7.6.11",
     "@capacitor/app": "^7.1.2",
     "@capacitor/browser": "^7.0.5",
-    "@capacitor/core": "^7.6.8",
+    "@capacitor/core": "^7.6.11",
     "@capacitor/keyboard": "^7.0.3",
     "@capacitor/local-notifications": "^7.0.7",
     "@capacitor/network": "^7.0.4",
@@ -30,14 +30,15 @@
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^7.6.8",
+    "@capacitor/cli": "^7.6.11",
     "patch-package": "^8.0.0",
     "@vitejs/plugin-react": "^4.3.1",
     "vite": "^5.4.2"
   },
   "overrides": {
     "capacitor-billing": {
-      "@capacitor/core": "^7.6.8"
-    }
+      "@capacitor/core": "^7.6.11"
+    },
+    "@grpc/grpc-js": "1.14.7"
   }
 }

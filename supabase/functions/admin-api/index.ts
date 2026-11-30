@@ -117,13 +117,41 @@ async function enrichUsers(rows: Array<{uid:string;data:any}>) {
     };
   });
 }
-async function firestoreSearchEmail(token: string, email: string) {
-  const r = await fetch(FIRESTORE_BASE + ":runQuery", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "users" }], where: { fieldFilter: { field: { fieldPath: "account.email" }, op: "EQUAL", value: { stringValue: email } } }, limit: 10 } }) });
-  if (!r.ok) throw new Error("firestore_search_failed:" + r.status);
-  const rows = await r.json();
-  const users = (Array.isArray(rows) ? rows : []).filter((x) => x?.document?.name)
-    .map((x) => ({ uid: String(x.document.name).split("/users/")[1] || "", data: decodeFields(x.document.fields || {}) }))
-    .filter((x) => x.uid);
+async function firestoreSearchTerm(token: string, termValue: string) {
+  const term = String(termValue || "").trim().slice(0, 200);
+  if (!term) return [];
+  let users: Array<{uid:string;data:any}> = [];
+  if (/^[A-Za-z0-9_-]{20,}$/.test(term)) {
+    const response = await fetch(`${FIRESTORE_BASE}/users/${encodeURIComponent(term)}`, {
+      headers: { Authorization: "Bearer " + token },
+    });
+    if (response.status === 404) return [];
+    if (!response.ok) throw new Error("firestore_user_lookup_failed:" + response.status);
+    const document = await response.json();
+    users = [{ uid: term, data: decodeFields(document?.fields || {}) }];
+  } else {
+    const fieldPath = term.includes("@") ? "account.email" : "account.phone";
+    const response = await fetch(FIRESTORE_BASE + ":runQuery", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "users" }],
+          where: { fieldFilter: { field: { fieldPath }, op: "EQUAL", value: { stringValue: term } } },
+          limit: 20,
+        },
+      }),
+    });
+    if (!response.ok) throw new Error("firestore_search_failed:" + response.status);
+    const rows = await response.json();
+    users = (Array.isArray(rows) ? rows : [])
+      .filter((row) => row?.document?.name)
+      .map((row) => ({
+        uid: String(row.document.name).split("/users/")[1] || "",
+        data: decodeFields(row.document.fields || {}),
+      }))
+      .filter((row) => row.uid);
+  }
   return enrichUsers(users);
 }
 async function firestoreListUsers(token: string, limitValue = 200) {
@@ -190,4 +218,4 @@ async function updateReport(adminUid:string,id:string,status:string){if(!id||!["
 async function updateAccount(token:string,adminUid:string,uid:string,name?:string,phone?:string){if(!uid)throw new Error("target_uid_required");const v:Record<string,unknown>={};if(typeof name==="string")v["account.name"]=name.trim().slice(0,120);if(typeof phone==="string")v["account.phone"]=phone.trim().slice(0,40);if(!Object.keys(v).length)throw new Error("no_account_changes");v.updatedAt=new Date().toISOString();await firestorePatch(token,uid,v);await audit(adminUid,"user_account_update","firebase_user",uid,{fields:Object.keys(v).filter(k=>k!=="updatedAt")});return {ok:true};}
 async function updateSupport(token:string,adminUid:string,uid:string,changes:any){if(!uid||!changes||typeof changes!=="object")throw new Error("invalid_entitlement_change");const allowed=["trainingPro","nutritionPro","aiCoachPro"];if(!allowed.some(k=>Object.prototype.hasOwnProperty.call(changes,k)))throw new Error("no_entitlement_change");const current=adminEntitlements(await firestoreGetUser(token,uid));const next={...current};for(const k of allowed)if(changes[k]!==undefined)next[k]=changes[k]===true;const any=next.trainingPro||next.nutritionPro||next.aiCoachPro;if(any){const requested=parseExpiry(changes.proExpiresAt);const existing=parseExpiry(next.proExpiresAt);if(requested.valid&&requested.ms>Date.now())next.proExpiresAt=requested.raw;else if(existing.valid&&existing.ms>Date.now())next.proExpiresAt=existing.raw;else throw new Error("future_support_expiry_required");}else next.proExpiresAt=null;await firestorePatch(token,uid,{"adminEntitlements.trainingPro":next.trainingPro,"adminEntitlements.nutritionPro":next.nutritionPro,"adminEntitlements.aiCoachPro":next.aiCoachPro,"adminEntitlements.proExpiresAt":next.proExpiresAt,updatedAt:new Date().toISOString()});await audit(adminUid,"admin_entitlement_update","firebase_user",uid,{changes,next});return next;}
 
-Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:headers(req)});if(req.method!=="POST")return json(req,405,{error:"method_not_allowed"});if(!SUPABASE_URL||!SERVICE_KEY)return json(req,500,{error:"backend_error"});const match=(req.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);if(!match)return json(req,401,{error:"unauthenticated"});const token=match[1].trim();let uid="";try{uid=await firebaseUid(token);if(!(await assertAdmin(token,uid)))return json(req,403,{error:"forbidden"});}catch(e){console.error("admin auth failed",e);return json(req,401,{error:"unauthenticated"});}let body:Record<string,unknown>={};try{body=await req.json();}catch{return json(req,400,{error:"bad_request"});}const action=String(body.action||"");try{switch(action){case"overview":return json(req,200,{ok:true,data:await overview()});case"users_count":return json(req,200,{ok:true,data:await firestoreCountUsers(token)});case"users_list":return json(req,200,{ok:true,data:await firestoreListUsers(token,Number(body.limit||200))});case"users_search":return json(req,200,{ok:true,data:await firestoreSearchEmail(token,String(body.email||"").trim().toLowerCase().slice(0,200))});case"reports_list":return json(req,200,{ok:true,data:await recentReports(body.status?String(body.status):null,Number(body.limit||50))});case"billing_recent":return json(req,200,{ok:true,data:await recentBilling(Number(body.limit||50))});case"audit_recent":return json(req,200,{ok:true,data:await recentAudit(Number(body.limit||50))});case"report_update":return json(req,200,{ok:true,data:await updateReport(uid,String(body.id||""),String(body.status||""))});case"user_account_update":return json(req,200,{ok:true,data:await updateAccount(token,uid,String(body.targetUid||""),typeof body.name==="string"?body.name:undefined,typeof body.phone==="string"?body.phone:undefined)});case"user_pro_update":return json(req,200,{ok:true,data:await updateSupport(token,uid,String(body.targetUid||""),body.changes)});case"send_notification":await notify(token,String(body.targetUid||""),String(body.title||"Fifty Fit"),String(body.body||""));await audit(uid,"notification_sent","firebase_user",String(body.targetUid||""),{title:String(body.title||"Fifty Fit")});return json(req,200,{ok:true,data:{sent:true}});default:return json(req,400,{error:"unknown_action"});}}catch(e){console.error("admin action failed",e);return json(req,400,{error:String(e?.message||"admin_action_failed").slice(0,200)});}});
+Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:headers(req)});if(req.method!=="POST")return json(req,405,{error:"method_not_allowed"});if(!SUPABASE_URL||!SERVICE_KEY)return json(req,500,{error:"backend_error"});const match=(req.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);if(!match)return json(req,401,{error:"unauthenticated"});const token=match[1].trim();let uid="";try{uid=await firebaseUid(token);if(!(await assertAdmin(token,uid)))return json(req,403,{error:"forbidden"});}catch(e){console.error("admin auth failed",e);return json(req,401,{error:"unauthenticated"});}let body:Record<string,unknown>={};try{body=await req.json();}catch{return json(req,400,{error:"bad_request"});}const action=String(body.action||"");try{switch(action){case"overview":return json(req,200,{ok:true,data:await overview()});case"users_count":return json(req,200,{ok:true,data:await firestoreCountUsers(token)});case"users_list":return json(req,200,{ok:true,data:await firestoreListUsers(token,Number(body.limit||200))});case"users_search":return json(req,200,{ok:true,data:await firestoreSearchTerm(token,String(body.query||body.email||"").trim().slice(0,200))});case"reports_list":return json(req,200,{ok:true,data:await recentReports(body.status?String(body.status):null,Number(body.limit||50))});case"billing_recent":return json(req,200,{ok:true,data:await recentBilling(Number(body.limit||50))});case"audit_recent":return json(req,200,{ok:true,data:await recentAudit(Number(body.limit||50))});case"report_update":return json(req,200,{ok:true,data:await updateReport(uid,String(body.id||""),String(body.status||""))});case"user_account_update":return json(req,200,{ok:true,data:await updateAccount(token,uid,String(body.targetUid||""),typeof body.name==="string"?body.name:undefined,typeof body.phone==="string"?body.phone:undefined)});case"user_pro_update":return json(req,200,{ok:true,data:await updateSupport(token,uid,String(body.targetUid||""),body.changes)});case"send_notification":await notify(token,String(body.targetUid||""),String(body.title||"Fifty Fit"),String(body.body||""));await audit(uid,"notification_sent","firebase_user",String(body.targetUid||""),{title:String(body.title||"Fifty Fit")});return json(req,200,{ok:true,data:{sent:true}});default:return json(req,400,{error:"unknown_action"});}}catch(e){console.error("admin action failed",e);return json(req,400,{error:String(e?.message||"admin_action_failed").slice(0,200)});}});

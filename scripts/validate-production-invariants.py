@@ -153,8 +153,8 @@ for workflow_name, workflow_text in (("release", release_workflow), ("PR", pr_wo
     require("android analyze --format=json" in workflow_text
             and "scripts/verify-r8-optimization.py" in workflow_text,
             f"{workflow_name} workflow does not inspect final DEX metrics")
-require("fifty-fit-r8-symbols-" in release_workflow and "retention-days: 90" in release_workflow,
-        "private R8 retrace mapping artifact retention is missing")
+require("fifty-fit-r8-symbols-" not in release_workflow,
+        "R8 mapping files must not be uploaded as public GitHub Actions artifacts")
 
 
 print("Production invariants passed")

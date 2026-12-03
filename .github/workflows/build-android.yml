@@ -134,6 +134,7 @@ jobs:
           npx cap sync android
           python3 scripts/patch-android-device-compatibility.py
           python3 scripts/patch-capacitor-billing-pbl.py
+          python3 scripts/enable-r8-release.py
           test -d node_modules/capacitor-billing
           grep -q 'com.android.billingclient:billing:9.1.0' node_modules/capacitor-billing/android/build.gradle
 
@@ -270,6 +271,20 @@ jobs:
           print('Release artifact integrity passed')
           PY
 
+      - name: Analyze final AAB DEX optimization and preserve R8 symbols
+        run: |
+          set -euo pipefail
+          INSTALLER="$RUNNER_TEMP/install-android-cli.sh"
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
+            'https://dl.google.com/android/cli/latest/linux_x86_64/install_root.sh' -o "$INSTALLER"
+          sudo bash "$INSTALLER"
+          command -v android
+          android -V
+          android analyze --format=json release-artifacts/fifty-fit-release.aab > release-artifacts/DEX_OPTIMIZATION_REPORT.json
+          python3 scripts/verify-r8-optimization.py release-artifacts/DEX_OPTIMIZATION_REPORT.json
+          test -s android/app/build/outputs/mapping/release/mapping.txt
+          echo 'Final signed AAB passed Google DEX optimization threshold checks.'
+
       - name: Inspect signed AAB manifest and upload certificate
         run: |
           set -euo pipefail
@@ -316,7 +331,7 @@ jobs:
           (
             cd release-artifacts
             sha256sum ANDROID_MANIFEST.xml AAB_SIGNATURE.txt AAB_UPLOAD_CERTIFICATE.txt \
-              fifty-fit-release.aab fifty-fit-release.apk > SHA256SUMS.txt
+              DEX_OPTIMIZATION_REPORT.json fifty-fit-release.aab fifty-fit-release.apk > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
           echo 'Signed AAB manifest, package identity, API target, device features, upload certificate, and checksums passed.'
@@ -328,3 +343,15 @@ jobs:
           path: release-artifacts/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload private R8 retrace symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: fifty-fit-r8-symbols-${{ github.run_number }}
+          path: |
+            android/app/build/outputs/mapping/release/mapping.txt
+            android/app/build/outputs/mapping/release/configuration.txt
+            android/app/build/outputs/mapping/release/usage.txt
+            android/app/build/outputs/mapping/release/seeds.txt
+          if-no-files-found: warn
+          retention-days: 90

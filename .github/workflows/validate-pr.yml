@@ -90,7 +90,12 @@ jobs:
           grep -qi 'Account Deletion' docs/account-deletion.html
           grep -qi 'Fifty Fit Admin' admin/index.html
           grep -q 'command-center-v3.js' admin/boot-v2.js
-          echo 'Admin dashboard and public policy routes verified'
+          test -s .github/workflows/deploy-admin-dashboard.yml
+          grep -q 'Deploy Fifty Fit Admin Dashboard' .github/workflows/deploy-admin-dashboard.yml
+          grep -q 'cp -R admin dist/admin' .github/workflows/deploy-admin-dashboard.yml
+          ! grep -qi 'web-demo' .github/workflows/deploy-admin-dashboard.yml
+          ! grep -qi 'web-demo\|VITE_WEB_DEMO' package.json
+          echo 'Admin dashboard and public policy routes verified; standalone web demo removed'
 
       - name: Validate dependency manifest consistency
         run: |

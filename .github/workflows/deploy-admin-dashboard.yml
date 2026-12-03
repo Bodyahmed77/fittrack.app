@@ -1,0 +1,79 @@
+name: Deploy Fifty Fit Admin Dashboard
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'admin/**'
+      - 'docs/index.html'
+      - 'docs/privacy-policy.html'
+      - 'docs/account-deletion.html'
+      - '.github/workflows/deploy-admin-dashboard.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-admin-dashboard
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Assemble admin dashboard Pages site
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist
+          cp docs/index.html dist/index.html
+          cp -R admin dist/admin
+          cp docs/privacy-policy.html dist/privacy-policy.html
+          cp docs/account-deletion.html dist/account-deletion.html
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
+          test -s dist/index.html
+          test -s dist/admin/index.html
+          test -s dist/admin/boot-v2.js
+          test -s dist/privacy-policy.html
+          test -s dist/account-deletion.html
+          test -f dist/.nojekyll
+          grep -qi 'Admin Dashboard' dist/index.html
+          grep -qi 'Fifty Fit Admin' dist/admin/index.html
+          echo 'Pages artifact assembled: admin dashboard + privacy + account deletion.'
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Verify deployed admin dashboard routes
+        run: |
+          set -euo pipefail
+          PAGE_URL='${{ steps.deployment.outputs.page_url }}'
+          test -n "$PAGE_URL"
+          curl -fsS "$PAGE_URL" >/tmp/public-home.html
+          curl -fsS "${PAGE_URL}admin/" >/tmp/public-admin.html
+          curl -fsS "${PAGE_URL}privacy-policy.html" >/tmp/public-privacy.html
+          curl -fsS "${PAGE_URL}account-deletion.html" >/tmp/public-deletion.html
+          grep -qi 'Admin Dashboard' /tmp/public-home.html
+          grep -qi 'Fifty Fit Admin' /tmp/public-admin.html
+          grep -qi 'Privacy Policy' /tmp/public-privacy.html
+          grep -qi 'Account & Data Deletion' /tmp/public-deletion.html
+          echo 'Admin dashboard and public policy routes are reachable.'

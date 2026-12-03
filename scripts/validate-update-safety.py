@@ -26,6 +26,7 @@ admin_command_center = read("admin/command-center-v3.js")
 ai_coach_backend = read("supabase/functions/ai-coach/index.ts")
 firestore_rules = read("firestore.rules")
 release_workflow = read(".github/workflows/build-android.yml")
+admin_deploy_workflow = read(".github/workflows/deploy-admin-dashboard.yml")
 delete_account = read("supabase/functions/delete-account/index.ts")
 
 # Extract the actual Python patch files referenced by the release build.
@@ -98,14 +99,24 @@ require("node --check src/fiftyFitBilling.js" in release_workflow, "first-party 
 require("com.android.billingclient:billing:9.1.0" in release_workflow, "PBL9 release pin missing")
 require("node_modules/capacitor-billing" in release_workflow, "release workflow must preserve Gradle compatibility module")
 
-for demo_file in [
+for obsolete_demo_path in [
     "web-demo/index.html",
     "web-demo/main.js",
     "web-demo/styles.css",
     "vite.webdemo.config.js",
     ".github/workflows/deploy-web-demo.yml",
+    "scripts/patch-web-demo.py",
+    "scripts/patch-web-demo-fix.py",
+    "scripts/patch-web-demo-loaderror.py",
+    "scripts/patch-web-demo-runtime-diagnostics.py",
+    "scripts/patch-plan-notifications-web-demo.py",
 ]:
-    require((ROOT / demo_file).is_file(), f"standalone web demo file '{demo_file}' is missing")
+    require(not (ROOT / obsolete_demo_path).exists(), f"obsolete web demo file '{obsolete_demo_path}' must stay removed")
+
+require("Deploy Fifty Fit Admin Dashboard" in admin_deploy_workflow, "admin dashboard Pages deployment is missing")
+require("cp -R admin dist/admin" in admin_deploy_workflow, "Pages deployment no longer publishes the admin dashboard")
+require("admin/index.html" in admin_deploy_workflow, "admin dashboard output route is not validated")
+require("web-demo" not in admin_deploy_workflow, "obsolete standalone web demo remains in the Pages deployment")
 
 for file_name in ["src/firebase.js", "src/aiCoach.js", "src/aiReport.js", "capacitor.config.json"]:
     require("com.fittrack.app" not in read(file_name), f"retired package id remains in {file_name}")

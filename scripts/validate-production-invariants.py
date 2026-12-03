@@ -133,10 +133,5 @@ require("reserve_ai_usage" in ai_backend and "refund_ai_usage" in ai_backend,
 require("getIdToken(true)" in ai,
         "AI client does not recover from expired Firebase tokens")
 
-web_demo_patch = read("scripts/patch-web-demo.py")
-require("FIFTYFIT_WEB_DEMO" in web_demo_patch,
-        "responsive web demo patch is missing")
-require("new URLSearchParams(window.location.search).get(\"demo\") === \"1\"" in web_demo_patch,
-        "web demo is not explicitly opt-in")
 
 print("Production invariants passed")

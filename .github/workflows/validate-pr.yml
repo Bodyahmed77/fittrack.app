@@ -1,4 +1,4 @@
-name: Validate Fifty Fit PR
+name: Validate Fifty Fit Pull Request
 
 on:
   pull_request:
@@ -73,7 +73,6 @@ jobs:
           node --check admin/nutrition-builder.js
           node --check admin/publish-any-plan.js
           node --check admin/command-center-v3.js
-          node --check docs/admin/boot.js
           node --check admin/boot.js
           node --check admin/boot-v2.js
           node --check admin/command-center-v3.js
@@ -83,62 +82,20 @@ jobs:
       - name: Validate public Pages source routes
         run: |
           set -euo pipefail
-          for file in docs/privacy-policy.html docs/account-deletion.html docs/admin/index.html admin/index.html admin/boot.js; do
+          for file in docs/index.html docs/privacy-policy.html docs/account-deletion.html admin/index.html admin/boot-v2.js admin/app.js admin/cardio.js admin/nutrition-builder.js admin/publish-any-plan.js admin/command-center-v3.js admin/styles.css admin/live-refresh.js admin/notifications.js; do
             test -s "$file"
           done
+          grep -qi 'Admin Dashboard' docs/index.html
           grep -qi 'Privacy Policy' docs/privacy-policy.html
           grep -qi 'Account Deletion' docs/account-deletion.html
-          grep -qi 'Fifty Fit Admin' docs/admin/index.html
-          grep -q 'command-center-v3.js' admin/boot.js
-          grep -q 'command-center-v3.js' docs/admin/boot.js
-          echo 'Public Pages source routes verified'
-
-      - name: Validate standalone web demo source
-        run: |
-          set -euo pipefail
-          test -s web-demo/index.html
-          test -s web-demo/main.js
-          test -s web-demo/styles.css
-          test -s vite.webdemo.config.js
-          node --check web-demo/main.js
-          grep -q 'Day 1' web-demo/main.js
-          grep -q 'fiftyfitDemoReady' web-demo/main.js
-          echo 'Standalone web demo source verified'
-
-      - name: Build standalone web demo
-        run: npx vite build --config vite.webdemo.config.js
-
-      - name: Validate standalone demo artifact
-        run: |
-          set -euo pipefail
-          test -s dist-web-demo/index.html
-          test -d dist-web-demo/assets
-          test "$(find dist-web-demo/assets -maxdepth 1 -name '*.js' | wc -l)" -ge 1
-          grep -q 'Fifty Fit' dist-web-demo/index.html
-          ! grep -R -E 'firebase|firestore|@capacitor|capacitor-billing|googleapis|supabase\.co' dist-web-demo/assets --include='*.js' >/dev/null
-          echo 'Standalone web demo artifact isolation verified'
-
-      - name: Runtime smoke test in headless Chrome
-        run: |
-          set -euo pipefail
-          nohup npx vite --host 127.0.0.1 --port 4173 --config vite.webdemo.config.js >/tmp/fiftyfit-webdemo.log 2>&1 &
-          VITE_PID=$!
-          trap 'kill $VITE_PID >/dev/null 2>&1 || true' EXIT
-          for i in $(seq 1 30); do
-            if curl -fsS 'http://127.0.0.1:4173/?demo=1' >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS 'http://127.0.0.1:4173/?demo=1' >/dev/null
-          CHROME_BIN=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
-          test -n "$CHROME_BIN"
-          "$CHROME_BIN" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=4000 --dump-dom 'http://127.0.0.1:4173/?demo=1' >/tmp/fiftyfit-demo-dom.html
-          grep -q 'data-mounted="1"' /tmp/fiftyfit-demo-dom.html
-          grep -q 'data-fiftyfit-demo-mode="1"' /tmp/fiftyfit-demo-dom.html
-          grep -q 'data-fiftyfit-demo-ready="1"' /tmp/fiftyfit-demo-dom.html
-          grep -q 'Day 1' /tmp/fiftyfit-demo-dom.html
-          grep -q 'WEB DEMO' /tmp/fiftyfit-demo-dom.html
-          ! grep -qi 'something went wrong' /tmp/fiftyfit-demo-dom.html
-          echo 'Standalone web demo headless runtime smoke test passed'
+          grep -qi 'Fifty Fit Admin' admin/index.html
+          grep -q 'command-center-v3.js' admin/boot-v2.js
+          test -s .github/workflows/deploy-admin-dashboard.yml
+          grep -q 'Deploy Fifty Fit Admin Dashboard' .github/workflows/deploy-admin-dashboard.yml
+          grep -q 'cp -R admin dist/admin' .github/workflows/deploy-admin-dashboard.yml
+          ! grep -qi 'web-demo' .github/workflows/deploy-admin-dashboard.yml
+          ! grep -qi 'web-demo\|VITE_WEB_DEMO' package.json
+          echo 'Admin dashboard and public policy routes verified; standalone web demo removed'
 
       - name: Validate dependency manifest consistency
         run: |
@@ -182,6 +139,16 @@ jobs:
         run: |
           set -euo pipefail
           npx cap sync android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          variables = Path('android/variables.gradle')
+          text = variables.read_text(encoding='utf-8')
+          text = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', text)
+          if 'minSdkVersion = 24' not in text:
+              raise SystemExit('Android minSdkVersion must be 24 for Google Play automatic protection')
+          variables.write_text(text, encoding='utf-8')
+          PY
           python3 scripts/patch-android-device-compatibility.py
           python3 scripts/patch-capacitor-billing-pbl.py
           python3 scripts/inject-fiftyfit-billing-v2.py
@@ -194,6 +161,7 @@ jobs:
       - name: Validate first-party Play Billing bridge
         run: |
           set -euo pipefail
+          grep -q 'minSdkVersion = 24' android/variables.gradle
           grep -q 'FIFTYFIT_DEVICE_COMPATIBILITY_V1' android/app/src/main/AndroidManifest.xml
           grep -q 'android.hardware.touchscreen' android/app/src/main/AndroidManifest.xml
           grep -q 'android.hardware.faketouch' android/app/src/main/AndroidManifest.xml
@@ -242,6 +210,8 @@ jobs:
           assert 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' in text
           assert 'dump manifest' in text
           assert "targetSdkVersion') == '36'" in text
+          assert "minSdkVersion') == '24'" in text
+          assert 'minSdkVersion = 24' in text
           assert 'android.hardware.touchscreen' in text and 'android.hardware.faketouch' in text
           assert 'android.software.leanback' in text
           assert 'C6:2C:4D:0C:0A:E9:64:62:08:87:E4:64:83:5D:E5:19:68:42:13:1B' in text

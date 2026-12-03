@@ -25,6 +25,10 @@ verify_purchase = read("supabase/functions/verify-purchase/index.ts")
 grant_migration = " ".join(read("supabase/migrations/20261130052257_enforce_future_expiry_on_entitlement_grants.sql").lower().split())
 ai = read("src/aiCoach.js")
 ai_backend = read("supabase/functions/ai-coach/index.ts")
+r8_config = read("scripts/enable-r8-release.py")
+r8_verifier = read("scripts/verify-r8-optimization.py")
+release_workflow = read(".github/workflows/build-android.yml")
+pr_workflow = read(".github/workflows/validate-pr.yml")
 
 require("repair-google-auth-after-runtime-mutations.py" not in package,
         "retired Google auth repair script is still in package scripts")
@@ -132,6 +136,25 @@ require("reserve_ai_usage" in ai_backend and "refund_ai_usage" in ai_backend,
         "AI atomic usage reserve/refund is missing")
 require("getIdToken(true)" in ai,
         "AI client does not recover from expired Firebase tokens")
+
+# Release-only R8 configuration and exact final-AAB metrics are mandatory.
+require('AGP_VERSION = "8.13.2"' in r8_config and 'GRADLE_VERSION = "8.13"' in r8_config,
+        "R8 build toolchain is not pinned to the validated AGP/Gradle pair")
+require("minifyEnabled true" in r8_config and "shrinkResources true" in r8_config,
+        "R8 code and resource shrinking are not enabled for Release")
+require("proguard-android-optimize.txt" in r8_config,
+        "Release does not use Android's optimized default R8 rules")
+require("shrinkingRatio" in r8_verifier and "optimizationRatio" in r8_verifier
+        and "obfuscationRatio" in r8_verifier and "MINIMUM = 0.25" in r8_verifier,
+        "final AAB verifier does not enforce all three 25% DEX metrics")
+for workflow_name, workflow_text in (("release", release_workflow), ("PR", pr_workflow)):
+    require("scripts/enable-r8-release.py" in workflow_text,
+            f"{workflow_name} workflow does not apply the generated Android R8 configuration")
+    require("android analyze --format=json" in workflow_text
+            and "scripts/verify-r8-optimization.py" in workflow_text,
+            f"{workflow_name} workflow does not inspect final DEX metrics")
+require("fifty-fit-r8-symbols-" in release_workflow and "retention-days: 90" in release_workflow,
+        "private R8 retrace mapping artifact retention is missing")
 
 
 print("Production invariants passed")

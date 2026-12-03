@@ -26,7 +26,10 @@ admin_command_center = read("admin/command-center-v3.js")
 ai_coach_backend = read("supabase/functions/ai-coach/index.ts")
 firestore_rules = read("firestore.rules")
 release_workflow = read(".github/workflows/build-android.yml")
+pr_workflow = read(".github/workflows/validate-pr.yml")
 admin_deploy_workflow = read(".github/workflows/deploy-admin-dashboard.yml")
+r8_config = read("scripts/enable-r8-release.py")
+r8_verifier = read("scripts/verify-r8-optimization.py")
 delete_account = read("supabase/functions/delete-account/index.ts")
 
 # Extract the actual Python patch files referenced by the release build.
@@ -98,6 +101,25 @@ require("test -s release-artifacts/fifty-fit-release.apk" in release_workflow, "
 require("node --check src/fiftyFitBilling.js" in release_workflow, "first-party billing JS syntax gate missing")
 require("com.android.billingclient:billing:9.1.0" in release_workflow, "PBL9 release pin missing")
 require("node_modules/capacitor-billing" in release_workflow, "release workflow must preserve Gradle compatibility module")
+
+# R8 must only change the generated Release variant, with matching PR and
+# production gates. Never silently remove the final-artifact measurement.
+require("scripts/enable-r8-release.py" in release_workflow
+        and "scripts/enable-r8-release.py" in pr_workflow,
+        "R8 configuration is not applied consistently in PR and release builds")
+require("android analyze --format=json" in release_workflow
+        and "android analyze --format=json" in pr_workflow,
+        "Android CLI artifact analysis is missing from PR/release workflows")
+require("scripts/verify-r8-optimization.py" in release_workflow
+        and "scripts/verify-r8-optimization.py" in pr_workflow,
+        "DEX optimization threshold verifier is missing from PR/release workflows")
+require("MINIMUM = 0.25" in r8_verifier
+        and all(key in r8_verifier for key in ("shrinkingRatio", "optimizationRatio", "obfuscationRatio")),
+        "the exact three 25% DEX thresholds are not enforced")
+require("minifyEnabled true" in r8_config and "shrinkResources true" in r8_config,
+        "R8 code/resource shrinking is not configured for Release")
+require("debug" not in r8_config.lower() or "debug remains unminified" in r8_config.lower(),
+        "R8 configuration must explicitly preserve unminified debug builds")
 
 for obsolete_demo_path in [
     "web-demo/index.html",

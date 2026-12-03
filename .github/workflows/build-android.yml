@@ -115,7 +115,7 @@ jobs:
           vars_text = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', vars_text)
           vars_text = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', vars_text)
           vars_text = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', vars_text)
-          if not re.search(r'\\bminSdkVersion\\s*=\\s*24\\b', vars_text):
+          if 'minSdkVersion = 24' not in vars_text:
               raise SystemExit('Android minSdkVersion must be 24 for Google Play automatic protection')
           vars_file.write_text(vars_text, encoding='utf-8')
           n = int(os.environ.get('GITHUB_RUN_NUMBER', '1'))

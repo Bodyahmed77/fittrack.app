@@ -6,7 +6,6 @@ inside CI from the pinned Capacitor package rather than committed to the repo.
 """
 from pathlib import Path
 import re
-import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 AGP_VERSION = "8.13.2"
@@ -31,50 +30,49 @@ def pin_agp(path: Path) -> None:
     path.write_text(updated, encoding="utf-8")
 
 
-def patch_release_block(app_gradle: Path) -> None:
+def patch_release_config(app_gradle: Path) -> None:
     source = app_gradle.read_text(encoding="utf-8")
-    match = re.search(r"(?s)(\brelease\s*\{)(.*?)(\n\s*\})", source)
-    if not match:
-        fail("release buildType block was not found in android/app/build.gradle")
 
-    body = match.group(2)
-    minify_matches = list(re.finditer(r"(?m)^(\s*)minifyEnabled\s+(true|false)\s*$", body))
-    if len(minify_matches) > 1:
-        fail("release buildType contains more than one minifyEnabled declaration")
-    if minify_matches:
-        indent = minify_matches[0].group(1)
-        body = re.sub(r"(?m)^(\s*)minifyEnabled\s+(?:true|false)\s*$", rf"\g<1>minifyEnabled true", body, count=1)
+    # The release workflow adds a signingConfigs.release block before
+    # buildTypes.release. Avoid matching that block: patch the actual minify
+    # declaration belonging to the generated Android application buildType.
+    false_lines = list(re.finditer(r"(?m)^([ \t]*)minifyEnabled false[ \t]*$", source))
+    true_lines = list(re.finditer(r"(?m)^([ \t]*)minifyEnabled true[ \t]*$", source))
+    if len(false_lines) == 1 and not true_lines:
+        match = false_lines[0]
+        source = source[:match.start()] + f"{match.group(1)}minifyEnabled true" + source[match.end():]
+    elif len(true_lines) != 1 or false_lines:
+        fail(f"expected one Release minifyEnabled declaration; found false={len(false_lines)}, true={len(true_lines)}")
+
+    # Resource shrinking is enabled only beside the Release minify setting.
+    minify_line = re.search(r"(?m)^([ \t]*)minifyEnabled true[ \t]*$", source)
+    if not minify_line:
+        fail("Release minifyEnabled true declaration is missing")
+    indent = minify_line.group(1)
+    shrink_lines = list(re.finditer(r"(?m)^([ \t]*)shrinkResources (?:true|false)[ \t]*$", source))
+    if len(shrink_lines) > 1:
+        fail("multiple shrinkResources declarations found in generated app Gradle file")
+    if shrink_lines:
+        match = shrink_lines[0]
+        source = source[:match.start()] + f"{match.group(1)}shrinkResources true" + source[match.end():]
     else:
-        indent_match = re.search(r"(?m)^(\s*)\S", body)
-        indent = (indent_match.group(1) if indent_match else "            ")
-        body = f"\n{indent}minifyEnabled true" + body
+        minify_line = re.search(r"(?m)^([ \t]*)minifyEnabled true[ \t]*$", source)
+        source = source[:minify_line.end()] + f"\n{indent}shrinkResources true" + source[minify_line.end():]
 
-    shrink_matches = list(re.finditer(r"(?m)^\s*shrinkResources\s+(?:true|false)\s*$", body))
-    if len(shrink_matches) > 1:
-        fail("release buildType contains more than one shrinkResources declaration")
-    if shrink_matches:
-        body = re.sub(r"(?m)^(\s*)shrinkResources\s+(?:true|false)\s*$", rf"\g<1>shrinkResources true", body, count=1)
-    else:
-        minify_line = re.search(r"(?m)^(\s*)minifyEnabled true\s*$", body)
-        if not minify_line:
-            fail("could not locate minifyEnabled true after patch")
-        indent = minify_line.group(1)
-        insert_at = minify_line.end()
-        body = body[:insert_at] + f"\n{indent}shrinkResources true" + body[insert_at:]
+    source = source.replace("getDefaultProguardFile('proguard-android.txt')",
+                            "getDefaultProguardFile('proguard-android-optimize.txt')")
+    source = source.replace('getDefaultProguardFile("proguard-android.txt")',
+                            'getDefaultProguardFile("proguard-android-optimize.txt")')
+    if "proguard-android-optimize.txt" not in source:
+        fail("application Release must use Android's optimized default R8 rules")
+    if not re.search(r"(?m)^\s*proguardFiles .*['\"]proguard-rules\.pro['\"]", source):
+        fail("application Release must include app/proguard-rules.pro")
 
-    body = body.replace("getDefaultProguardFile('proguard-android.txt')",
-                        "getDefaultProguardFile('proguard-android-optimize.txt')")
-    body = body.replace('getDefaultProguardFile("proguard-android.txt")',
-                        'getDefaultProguardFile("proguard-android-optimize.txt")')
-    if "proguard-android-optimize.txt" not in body or "'proguard-rules.pro'" not in body and '"proguard-rules.pro"' not in body:
-        fail("release buildType must use the optimized default rules and app proguard-rules.pro")
+    app_gradle.write_text(source, encoding="utf-8")
 
-    updated = source[:match.start(2)] + body + source[match.end(2):]
-    app_gradle.write_text(updated, encoding="utf-8")
-
-    # Retain retraceable source locations without keeping application classes,
-    # methods, or packages. Capacitor/Firebase plugins supply their own consumer
-    # rules for reflection and runtime entry points.
+    # Retain line information for retraceable crash/ANR traces without keeping
+    # application classes, methods, or packages. Capacitor/Firebase libraries
+    # supply their own consumer rules for reflection and runtime entry points.
     rules = app_gradle.parent / "proguard-rules.pro"
     if not rules.exists():
         rules.write_text("# Fifty Fit application R8 rules.\n", encoding="utf-8")
@@ -88,8 +86,8 @@ def patch_release_block(app_gradle: Path) -> None:
             "-keepattributes SourceFile,LineNumberTable\n"
         )
         rules.write_text(rules_text, encoding="utf-8")
-    if "-keep class **" in rules_text or "-keep class *" in rules_text:
-        fail("broad package/class keep rule found in app rules; review it before enabling R8")
+    if re.search(r"(?m)^\s*-keep\s+(?:class|classmembers)\s+\*\*?", rules_text):
+        fail("broad app-level keep rule found; review it before enabling R8")
 
 
 def pin_gradle_wrapper(wrapper: Path) -> None:
@@ -120,23 +118,19 @@ def main() -> None:
     pin_gradle_wrapper(wrapper)
     if not app_gradle.is_file():
         fail("android/app/build.gradle missing after Capacitor sync")
-    patch_release_block(app_gradle)
+    patch_release_config(app_gradle)
 
     root_text = root_gradle.read_text(encoding="utf-8")
     capacitor_text = capacitor_gradle.read_text(encoding="utf-8")
     wrapper_text = wrapper.read_text(encoding="utf-8")
     app_text = app_gradle.read_text(encoding="utf-8")
-    release = re.search(r"(?s)\brelease\s*\{(.*?)\n\s*\}", app_text)
-    if not release:
-        fail("release buildType disappeared after configuration")
-    release_body = release.group(1)
     for check, condition in (
         ("root AGP", f"com.android.tools.build:gradle:{AGP_VERSION}" in root_text),
         ("Capacitor AGP", f"com.android.tools.build:gradle:{AGP_VERSION}" in capacitor_text),
         ("Gradle wrapper", f"gradle-{GRADLE_VERSION}-all.zip" in wrapper_text),
-        ("release minification", bool(re.search(r"(?m)^\s*minifyEnabled true\s*$", release_body))),
-        ("release resource shrinking", bool(re.search(r"(?m)^\s*shrinkResources true\s*$", release_body))),
-        ("optimized Android rules", "proguard-android-optimize.txt" in release_body),
+        ("release minification", len(re.findall(r"(?m)^\s*minifyEnabled true\s*$", app_text)) == 1),
+        ("release resource shrinking", len(re.findall(r"(?m)^\s*shrinkResources true\s*$", app_text)) == 1),
+        ("optimized Android rules", "proguard-android-optimize.txt" in app_text),
     ):
         if not condition:
             fail(f"post-configuration assertion failed: {check}")

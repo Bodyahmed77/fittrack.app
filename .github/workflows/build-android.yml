@@ -112,8 +112,11 @@ jobs:
               app_text += "\napply plugin: 'com.google.gms.google-services'\n"
           app.write_text(app_text, encoding='utf-8')
           vars_text = vars_file.read_text(encoding='utf-8')
+          vars_text = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', vars_text)
           vars_text = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', vars_text)
           vars_text = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', vars_text)
+          if not re.search(r'\\bminSdkVersion\\s*=\\s*24\\b', vars_text):
+              raise SystemExit('Android minSdkVersion must be 24 for Google Play automatic protection')
           vars_file.write_text(vars_text, encoding='utf-8')
           n = int(os.environ.get('GITHUB_RUN_NUMBER', '1'))
           text = app.read_text(encoding='utf-8')
@@ -286,6 +289,7 @@ jobs:
           assert root.attrib.get('package') == 'com.bodyahmed77.fiftyfit', root.attrib
           sdk = root.find('uses-sdk')
           assert sdk is not None, 'uses-sdk missing from packaged AAB manifest'
+          assert sdk.attrib.get(android + 'minSdkVersion') == '24', sdk.attrib
           assert sdk.attrib.get(android + 'targetSdkVersion') == '36', sdk.attrib
           features = {
               element.attrib.get(android + 'name'): element.attrib.get(android + 'required', 'true')
@@ -297,7 +301,7 @@ jobs:
               'android.software.leanback',
           ):
               assert features.get(feature) == 'false', f'{feature} must be optional: {features}'
-          print('Packaged AAB manifest package, target SDK, and optional device features passed')
+          print('Packaged AAB manifest package, min SDK 24, target SDK 36, and optional device features passed')
           PY
 
           jarsigner -verify -verbose -certs release-artifacts/fifty-fit-release.aab \

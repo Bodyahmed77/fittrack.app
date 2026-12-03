@@ -182,6 +182,16 @@ jobs:
         run: |
           set -euo pipefail
           npx cap sync android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          variables = Path('android/variables.gradle')
+          text = variables.read_text(encoding='utf-8')
+          text = re.sub(r'minSdkVersion\\s*=\\s*\\d+', 'minSdkVersion = 24', text)
+          if 'minSdkVersion = 24' not in text:
+              raise SystemExit('Android minSdkVersion must be 24 for Google Play automatic protection')
+          variables.write_text(text, encoding='utf-8')
+          PY
           python3 scripts/patch-android-device-compatibility.py
           python3 scripts/patch-capacitor-billing-pbl.py
           python3 scripts/inject-fiftyfit-billing-v2.py
@@ -194,6 +204,7 @@ jobs:
       - name: Validate first-party Play Billing bridge
         run: |
           set -euo pipefail
+          grep -Eq 'minSdkVersion\\s*=\\s*24' android/variables.gradle
           grep -q 'FIFTYFIT_DEVICE_COMPATIBILITY_V1' android/app/src/main/AndroidManifest.xml
           grep -q 'android.hardware.touchscreen' android/app/src/main/AndroidManifest.xml
           grep -q 'android.hardware.faketouch' android/app/src/main/AndroidManifest.xml
@@ -242,6 +253,8 @@ jobs:
           assert 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' in text
           assert 'dump manifest' in text
           assert "targetSdkVersion') == '36'" in text
+          assert "minSdkVersion') == '24'" in text
+          assert 'minSdkVersion = 24' in text
           assert 'android.hardware.touchscreen' in text and 'android.hardware.faketouch' in text
           assert 'android.software.leanback' in text
           assert 'C6:2C:4D:0C:0A:E9:64:62:08:87:E4:64:83:5D:E5:19:68:42:13:1B' in text

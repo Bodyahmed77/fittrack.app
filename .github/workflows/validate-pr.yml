@@ -187,7 +187,7 @@ jobs:
           import re
           variables = Path('android/variables.gradle')
           text = variables.read_text(encoding='utf-8')
-          text = re.sub(r'minSdkVersion\\s*=\\s*\\d+', 'minSdkVersion = 24', text)
+          text = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', text)
           if 'minSdkVersion = 24' not in text:
               raise SystemExit('Android minSdkVersion must be 24 for Google Play automatic protection')
           variables.write_text(text, encoding='utf-8')
@@ -204,7 +204,7 @@ jobs:
       - name: Validate first-party Play Billing bridge
         run: |
           set -euo pipefail
-          grep -Eq 'minSdkVersion\\s*=\\s*24' android/variables.gradle
+          grep -q 'minSdkVersion = 24' android/variables.gradle
           grep -q 'FIFTYFIT_DEVICE_COMPATIBILITY_V1' android/app/src/main/AndroidManifest.xml
           grep -q 'android.hardware.touchscreen' android/app/src/main/AndroidManifest.xml
           grep -q 'android.hardware.faketouch' android/app/src/main/AndroidManifest.xml

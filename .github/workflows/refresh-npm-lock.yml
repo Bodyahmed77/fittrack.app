@@ -1,0 +1,38 @@
+name: Refresh Fifty Fit npm lockfile
+
+on:
+  push:
+    branches:
+      - "fix/play-auto-protection-min-sdk-24"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release branch
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Resolve the patched production dependency graph
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify a clean reproducible install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify production dependency security
+        run: npm audit --omit=dev --audit-level=high
+      - name: Commit the regenerated lockfile
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- package-lock.json; then
+            echo "Lockfile already reflects the patched dependency graph"
+            exit 0
+          fi
+          git add package-lock.json
+          git commit -m "fix(deps): lock patched websocket-driver"
+          git push origin HEAD
